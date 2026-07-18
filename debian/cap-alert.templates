@@ -193,6 +193,12 @@ Default: false
 Description: Cyclones: hurricanes only?
  When enabled, tropical storms and depressions are ignored.
 
+Template: cap-alert/cyclone_history_on_enable
+Type: boolean
+Default: false
+Description: Announce existing cyclones when first enabled?
+ When disabled, in-range advisories at enable time are marked seen without playback.
+
 Template: cap-alert/earthquake_enabled
 Type: boolean
 Default: false
@@ -246,6 +252,48 @@ Template: cap-alert/wildfire_history_on_enable
 Type: boolean
 Default: false
 Description: Announce existing wildfires when first enabled?
+
+Template: cap-alert/space_weather_enabled
+Type: boolean
+Default: false
+Description: Monitor NOAA SWPC space weather alerts?
+ When enabled, CAP-Alert polls the NOAA Space Weather Prediction Center for
+ geomagnetic storm, radio blackout, and solar radiation alerts. These are
+ global (not location based) and useful for HF propagation awareness.
+
+Template: cap-alert/space_weather_history_on_enable
+Type: boolean
+Default: false
+Description: Announce existing space weather alerts when first enabled?
+ When disabled, alerts already in the feed at enable time are marked seen
+ without playback.
+
+Template: cap-alert/volcano_enabled
+Type: boolean
+Default: false
+Description: Monitor USGS volcano notices near your location?
+ When enabled, CAP-Alert polls the USGS Volcano Notice (VONA) feed for
+ notices within the configured radius of your coordinates.
+
+Template: cap-alert/volcano_radius
+Type: string
+Default: 150
+Description: Volcano alert radius (miles):
+ Volcanoes farther than this distance from your coordinates are ignored.
+
+Template: cap-alert/volcano_min_color_code
+Type: select
+Choices: green, yellow, orange, red
+Default: orange
+Description: Minimum volcano aviation color code:
+ Notices below this severity are ignored. orange and red indicate eruption
+ or heightened unrest.
+
+Template: cap-alert/volcano_history_on_enable
+Type: boolean
+Default: false
+Description: Announce existing volcano notices when first enabled?
+ When disabled, in-range notices at enable time are marked seen without playback.
 
 Template: cap-alert/pushover_enable
 Type: boolean
@@ -368,6 +416,11 @@ Template: cap-alert/invalid_wildfire_radius
 Type: error
 Description: Invalid wildfire radius
  Enter a positive integer number of miles (for example 25 or 50).
+
+Template: cap-alert/invalid_volcano_radius
+Type: error
+Description: Invalid volcano radius
+ Enter a positive integer number of miles (for example 150 or 300).
 
 Template: cap-alert/invalid_wildfire_acres
 Type: error

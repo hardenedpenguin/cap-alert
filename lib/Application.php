@@ -26,6 +26,8 @@ final class Application
     private CycloneMonitor $cyclones;
     private EarthquakeMonitor $earthquakes;
     private WildfireMonitor $wildfires;
+    private SpaceWeatherMonitor $spaceWeather;
+    private VolcanoMonitor $volcanoes;
     private TempMonitor $temp;
 
     public function __construct(private readonly Config $config)
@@ -50,6 +52,8 @@ final class Application
         $this->cyclones = new CycloneMonitor($config, $this->http, $this->logger, $this->tts, $this->sequencer, $this->queue, $this->pushover);
         $this->earthquakes = new EarthquakeMonitor($config, $this->http, $this->logger, $this->tts, $this->sequencer, $this->queue, $this->pushover);
         $this->wildfires = new WildfireMonitor($config, $this->http, $this->logger, $this->tts, $this->sequencer, $this->queue, $this->pushover);
+        $this->spaceWeather = new SpaceWeatherMonitor($config, $this->http, $this->logger, $this->tts, $this->sequencer, $this->queue, $this->pushover);
+        $this->volcanoes = new VolcanoMonitor($config, $this->http, $this->logger, $this->tts, $this->sequencer, $this->queue, $this->pushover);
         $this->temp = new TempMonitor($config, $this->logger, $this->sounds, $this->sequencer, $this->queue, $this->pushover);
     }
 
@@ -99,6 +103,8 @@ final class Application
                 $this->cyclones->run($scheduled, $geoMute);
                 $this->earthquakes->run($scheduled, $geoMute);
                 $this->wildfires->run($scheduled, $geoMute);
+                $this->spaceWeather->run($scheduled, $geoMute);
+                $this->volcanoes->run($scheduled, $geoMute);
             }
 
             $this->temp->run($scheduled);

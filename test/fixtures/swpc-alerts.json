@@ -1,0 +1,12 @@
+[
+  {
+    "product_id": "ALTK07",
+    "issue_datetime": "2026-05-01 12:34:00",
+    "message": "Space Weather Message Code: ALTK07\r\nSerial Number: 123\r\nIssue Time: 2026 May 01 1234 UTC\r\n\r\nALERT: Geomagnetic K-index of 7\r\nThreshold Reached: 2026 May 01 1230 UTC\r\nSynoptic Period: 1200-1500 UTC\r\n\r\nActive Warning: Yes\r\nNOAA Scale: G3 - Strong"
+  },
+  {
+    "product_id": "SUMWWV",
+    "issue_datetime": "2026-05-01 09:00:00",
+    "message": "SUMMARY: Solar radiation storm summary.\r\nNOAA Scale: S1 - Minor"
+  }
+]

@@ -1,3 +1,17 @@
+cap-alert (1.0.2-1) unstable; urgency=medium
+
+  * Add NOAA SWPC space weather monitor (geomagnetic, radio blackout, and
+    solar radiation alerts with optional G/R/S scale floors).
+  * Add USGS volcano (VONA) monitor with color-code, distance, and observatory
+    filtering; announces the newest notice per volcano.
+  * Add cyclone history seeding (announce_history_on_enable) so enabling
+    cyclones no longer replays every active advisory at once.
+  * Cap the sound cache to one entry per lookup and reuse synthesized clips
+    instead of re-running TTS for missing sounds.
+  * Extend the setup wizard, doctor, and docs for the new monitors.
+
+ -- Jory A. Pratt <geekypenguin@gmail.com>  Fri, 17 Jul 2026 21:40:00 -0500
+
 cap-alert (1.0.1-1) unstable; urgency=medium
 
   * Add replay_hours (default 4) to throttle tail replays of unchanged NWS

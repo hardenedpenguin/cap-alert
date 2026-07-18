@@ -1,0 +1,13 @@
+[
+  {
+    "vnum": "332010",
+    "vName": "Kilauea",
+    "colorCode": "ORANGE",
+    "obs": "HVO",
+    "noticeType": "VONA",
+    "noticeId": "test-vona-1",
+    "sentUtc": "2026-05-01T12:00:00Z",
+    "noticeIssued": "2026-05-01T12:00:00Z",
+    "noticeHtml": "Volcano: Kilauea (VNUM 332010). Current Aviation Color Code: ORANGE. PSN: N1925 W15517. Area: Hawaii."
+  }
+]

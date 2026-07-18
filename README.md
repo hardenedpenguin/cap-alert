@@ -6,7 +6,7 @@
 [![APT repository](https://img.shields.io/badge/apt-hardenedpenguin.github.io-blue?logo=github)](https://hardenedpenguin.github.io/hardenedpenguin-apt/)
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 
-Weather alert processor for AllStar/Asterisk nodes. Fetches NWS alerts and optional geo hazards (NHC cyclones, USGS earthquakes, NIFC wildfires), builds audio from bundled ulaw sounds and TTS, and plays them on a configured node.
+Weather alert processor for AllStar/Asterisk nodes. Fetches NWS alerts and optional geo hazards (NHC cyclones, USGS earthquakes, NIFC wildfires, NOAA SWPC space weather, USGS volcanoes), builds audio from bundled ulaw sounds and TTS, and plays them on a configured node.
 
 **Current release:** **1.0.1-1** ([all releases](https://github.com/hardenedpenguin/cap-alert/releases))
 
@@ -82,7 +82,7 @@ Run `sudo cap-alert doctor` with GPS enabled to verify gpsd, device access, and 
 
 ### Text-to-speech (TTS)
 
-CAP-Alert synthesizes spoken descriptions for weather text, cyclone advisories, earthquakes, wildfires, and auto-generated county names. Backends are tried in this order:
+CAP-Alert synthesizes spoken descriptions for weather text, cyclone advisories, earthquakes, wildfires, space weather, volcano notices, and auto-generated county names. Backends are tried in this order:
 
 1. **VoiceRSS** — when `tts_key` is set (online; uses the VoiceRSS *Amy* voice; `tts_voice` is not used)
 2. **`asl-tts`** (from **`asl3-tts`**) — local Piper synthesis when `tts_key` is empty (recommended on AllStar nodes)
@@ -173,6 +173,9 @@ Fetched from `https://www.nhc.noaa.gov/<feed>`.
 | `hurricanes_only` | `true` / `false` | Skip tropical storms and depressions |
 | `cache_minutes` | Integer (default `60`) | Re-fetch interval for cyclone data |
 | `max_advisory_age_hours` | Integer (default `5`) | Ignore advisories older than this |
+| `announce_history_on_enable` | `true` / `false` | Announce existing storms when first enabled |
+
+On first enable, active in-range advisories are marked seen without playback unless `announce_history_on_enable` is `true`.
 
 ### USGS earthquakes
 
@@ -206,6 +209,43 @@ Wildfire monitoring polls the [NIFC WFIGS interagency perimeter feed](https://se
 | `max_announcements_per_cycle` | Integer (default `3`) | Cap announcements per run |
 | `announce_history_on_enable` | `true` / `false` | Announce existing incidents when first enabled |
 | `exclude_prescribed` | `true` / `false` | Skip prescribed burns (default `true`) |
+
+### NOAA space weather
+
+Space weather monitoring polls the [NOAA SWPC alerts feed](https://services.swpc.noaa.gov/products/alerts.json) for geomagnetic storm, radio blackout, and solar radiation products. These are **global** (not location based) and useful for HF propagation awareness — geomagnetic (G), radio blackout (R), and solar radiation (S) scales are parsed from each message.
+
+| `space_weather` key | Values | Purpose |
+|---------------------|--------|---------|
+| `enabled` | `true` / `false` | Poll SWPC when `true` |
+| `cache_minutes` | Integer (default `5`) | Re-fetch interval |
+| `min_geomagnetic_scale` | `0`–`5` (default `0`) | Skip G-scale alerts below this (`0` = announce all) |
+| `min_radio_blackout_scale` | `0`–`5` (default `0`) | Skip R-scale alerts below this |
+| `min_solar_radiation_scale` | `0`–`5` (default `0`) | Skip S-scale alerts below this |
+| `announce_watches` | `true` / `false` | Announce watch products |
+| `announce_warnings` | `true` / `false` | Announce warning products |
+| `announce_alerts` | `true` / `false` | Announce alert products |
+| `announce_summaries` | `true` / `false` | Announce summary products (default `false`) |
+| `max_announcements_per_cycle` | Integer (default `2`) | Cap announcements per run |
+| `announce_history_on_enable` | `true` / `false` | Announce alerts already in the feed when first enabled |
+
+A scale floor only applies to alerts that actually carry that scale, so a `min_geomagnetic_scale` of `3` still lets radio-blackout-only alerts through.
+
+### USGS volcanoes
+
+Volcano monitoring polls the [USGS Volcano Notice (VONA) feed](https://volcanoes.usgs.gov/vsc/api/hansApi/vonas) for notices near your coordinates. Coordinates come from each notice, and only the newest notice per volcano is considered.
+
+| `volcano` key | Values | Purpose |
+|---------------|--------|---------|
+| `enabled` | `true` / `false` | Poll USGS VONA when `true` |
+| `cache_minutes` | Integer (default `15`) | Re-fetch interval |
+| `max_distance_miles` | Integer (default `150`) | Max distance from `lat`/`lon` |
+| `min_color_code` | `green` / `yellow` / `orange` / `red` | Aviation color-code floor (default `orange`) |
+| `observatories` | List of codes (default `[]`) | Empty = any; otherwise allowlist like `['AVO', 'HVO']` |
+| `lookback_days` | Integer (default `7`) | VONA query window |
+| `max_announcements_per_cycle` | Integer (default `2`) | Cap announcements per run |
+| `announce_history_on_enable` | `true` / `false` | Announce existing notices when first enabled |
+
+On first enable, in-range notices are marked seen without playback unless `announce_history_on_enable` is `true`.
 
 ### Pushover
 

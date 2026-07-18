@@ -53,6 +53,7 @@ return [
         'hurricanes_only' => false,
         'cache_minutes' => 60,
         'max_advisory_age_hours' => 5,
+        'announce_history_on_enable' => false,
     ],
     'earthquake' => [
         'enabled' => false,
@@ -75,6 +76,33 @@ return [
         'max_announcements_per_cycle' => 3,
         'announce_history_on_enable' => false,
         'exclude_prescribed' => true,
+    ],
+    'space_weather' => [
+        'enabled' => false,
+        'cache_minutes' => 5,
+        // Optional G/R/S floors (0 = announce every scale). When set, alerts that
+        // carry that scale below the floor are skipped.
+        'min_geomagnetic_scale' => 0,
+        'min_radio_blackout_scale' => 0,
+        'min_solar_radiation_scale' => 0,
+        'announce_watches' => true,
+        'announce_warnings' => true,
+        'announce_alerts' => true,
+        'announce_summaries' => false,
+        'max_announcements_per_cycle' => 2,
+        'announce_history_on_enable' => false,
+    ],
+    'volcano' => [
+        'enabled' => false,
+        'cache_minutes' => 15,
+        'max_distance_miles' => 150,
+        // green | yellow | orange | red (aviation color code floor)
+        'min_color_code' => 'orange',
+        // Empty = any observatory; otherwise a list like ['AVO', 'CVO'].
+        'observatories' => [],
+        'lookback_days' => 7,
+        'max_announcements_per_cycle' => 2,
+        'announce_history_on_enable' => false,
     ],
     'pushover' => [
         'user_key' => '',

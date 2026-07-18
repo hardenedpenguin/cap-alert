@@ -186,7 +186,25 @@ final class SoundLibrary
         if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
             return;
         }
-        @file_put_contents($this->cacheFile, "$lookup|$path\n", FILE_APPEND);
+
+        // Keep at most one entry per lookup so the cache cannot grow unbounded
+        // when a cached clip is deleted and later re-resolved to a new path.
+        $kept = [];
+        if (is_file($this->cacheFile) && ($handle = fopen($this->cacheFile, 'r')) !== false) {
+            while (($line = fgetcsv($handle, 0, '|')) !== false) {
+                if (!isset($line[0], $line[1])) {
+                    continue;
+                }
+                if (strcasecmp($line[0], $lookup) === 0) {
+                    continue;
+                }
+                $kept[] = $line[0] . '|' . $line[1];
+            }
+            fclose($handle);
+        }
+        $kept[] = "$lookup|$path";
+
+        @file_put_contents($this->cacheFile, implode("\n", $kept) . "\n", LOCK_EX);
     }
 
     private function generateMissing(string $rawName, string $lookup): ?string
@@ -203,7 +221,10 @@ final class SoundLibrary
         $spoken = str_replace(['_', '-'], ' ', $rawName);
         $textFile = "$outDir/$lookup.txt";
 
-        if ($this->tts->synthesize($spoken, $ulaw, $textFile, 'AUTO') !== null) {
+        if ($this->tts->synthesize($spoken, $ulaw, $textFile, 'AUTO') !== null && is_file($ulaw)) {
+            // Cache the synthesized clip so repeat lookups reuse it instead of
+            // re-running TTS for the same missing sound on every cycle.
+            $this->writeCache($lookup, $ulaw);
             return $ulaw;
         }
 

@@ -131,6 +131,8 @@ final class Doctor
             'cyclone_cache' => ['label' => 'cyclone', 'enabled' => $this->config->get('cyclone.enabled') === true],
             'earthquake_cache' => ['label' => 'earthquake', 'enabled' => $this->config->get('earthquake.enabled') === true],
             'wildfire_cache' => ['label' => 'wildfire', 'enabled' => $this->config->get('wildfire.enabled') === true],
+            'spaceweather_cache' => ['label' => 'space weather', 'enabled' => $this->config->get('space_weather.enabled') === true],
+            'volcano_cache' => ['label' => 'volcano', 'enabled' => $this->config->get('volcano.enabled') === true],
         ];
 
         foreach ($caches as $key => $meta) {

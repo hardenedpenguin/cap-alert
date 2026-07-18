@@ -62,6 +62,7 @@ db_get cap-alert/cyclone_enabled || RET=false; cyclone_enabled="$RET"
 db_get cap-alert/cyclone_feed || RET="Atlantic/Gulf/Caribbean"; cyclone_feed="$RET"
 db_get cap-alert/cyclone_radius || RET=1000; cyclone_radius="$RET"
 db_get cap-alert/cyclone_hurricanes_only || RET=false; cyclone_hurricanes_only="$RET"
+db_get cap-alert/cyclone_history_on_enable || RET=false; cyclone_history_on_enable="$RET"
 db_get cap-alert/earthquake_enabled || RET=false; earthquake_enabled="$RET"
 db_get cap-alert/earthquake_min_magnitude || RET=3.5; earthquake_min_magnitude="$RET"
 db_get cap-alert/earthquake_radius || RET=75; earthquake_radius="$RET"
@@ -71,6 +72,12 @@ db_get cap-alert/wildfire_radius || RET=50; wildfire_radius="$RET"
 db_get cap-alert/wildfire_min_acres || RET=250; wildfire_min_acres="$RET"
 db_get cap-alert/wildfire_exclude_prescribed || RET=true; wildfire_exclude_prescribed="$RET"
 db_get cap-alert/wildfire_history_on_enable || RET=false; wildfire_history_on_enable="$RET"
+db_get cap-alert/space_weather_enabled || RET=false; space_weather_enabled="$RET"
+db_get cap-alert/space_weather_history_on_enable || RET=false; space_weather_history_on_enable="$RET"
+db_get cap-alert/volcano_enabled || RET=false; volcano_enabled="$RET"
+db_get cap-alert/volcano_radius || RET=150; volcano_radius="$RET"
+db_get cap-alert/volcano_min_color_code || RET=orange; volcano_min_color_code="$RET"
+db_get cap-alert/volcano_history_on_enable || RET=false; volcano_history_on_enable="$RET"
 db_get cap-alert/pushover_enable || RET=false; pushover_enable="$RET"
 db_get cap-alert/pushover_mode || RET=all; pushover_mode="$RET"
 db_get cap-alert/pushover_user_key || RET=""; pushover_user_key="$RET"
@@ -106,6 +113,13 @@ fi
 if [ "$cyclone_enabled" != "true" ]; then
 	cyclone_radius="1000"
 	cyclone_hurricanes_only="false"
+	cyclone_history_on_enable="false"
+fi
+
+if [ "$volcano_enabled" != "true" ]; then
+	volcano_radius="150"
+	volcano_min_color_code="orange"
+	volcano_history_on_enable="false"
 fi
 
 if [ "$earthquake_enabled" != "true" ]; then
@@ -190,6 +204,7 @@ return [
         'cache_minutes' => 60,
         'max_advisory_age_hours' => 5,
         'max_announcements_per_cycle' => 3,
+        'announce_history_on_enable' => $(php_bool "$cyclone_history_on_enable"),
     ],
     'earthquake' => [
         'enabled' => $(php_bool "$earthquake_enabled"),
@@ -210,6 +225,29 @@ return [
         'max_announcements_per_cycle' => 3,
         'announce_history_on_enable' => $(php_bool "$wildfire_history_on_enable"),
         'exclude_prescribed' => $(php_bool "$wildfire_exclude_prescribed"),
+    ],
+    'space_weather' => [
+        'enabled' => $(php_bool "$space_weather_enabled"),
+        'cache_minutes' => 5,
+        'min_geomagnetic_scale' => 0,
+        'min_radio_blackout_scale' => 0,
+        'min_solar_radiation_scale' => 0,
+        'announce_watches' => true,
+        'announce_warnings' => true,
+        'announce_alerts' => true,
+        'announce_summaries' => false,
+        'max_announcements_per_cycle' => 2,
+        'announce_history_on_enable' => $(php_bool "$space_weather_history_on_enable"),
+    ],
+    'volcano' => [
+        'enabled' => $(php_bool "$volcano_enabled"),
+        'cache_minutes' => 15,
+        'max_distance_miles' => $(php_quote "$volcano_radius"),
+        'min_color_code' => '$(php_quote "$volcano_min_color_code")',
+        'observatories' => [],
+        'lookback_days' => 7,
+        'max_announcements_per_cycle' => 2,
+        'announce_history_on_enable' => $(php_bool "$volcano_history_on_enable"),
     ],
     'pushover' => [
         'user_key' => '$(php_quote "$pushover_user_key")',

@@ -44,6 +44,8 @@ final class CycloneMonitor
             return;
         }
 
+        $this->maybeSeedHistory($active);
+
         $messages = [];
         /** @var list<array<string, string>> $toMarkSeen */
         $toMarkSeen = [];
@@ -58,7 +60,7 @@ final class CycloneMonitor
                 continue;
             }
 
-            $distance = $this->haversine($this->config->lat(), $this->config->lon(), $lat, $lon);
+            $distance = GeoMath::haversineMiles($this->config->lat(), $this->config->lon(), $lat, $lon);
             if ($distance > (int) $this->config->get('cyclone.radius_miles')) {
                 $this->logger->line("Skipping {$storm['name']} ({$distance} mi)");
                 continue;
@@ -111,6 +113,48 @@ final class CycloneMonitor
                 SeenLog::append($this->config->path('cyclone_seen_log'), $storm['atcf'] . '_' . $storm['datetime']);
             }
         }
+    }
+
+    /**
+     * On first enable, mark every currently-active in-range storm as seen so a
+     * fresh install does not announce every ongoing advisory at once.
+     *
+     * @param list<array<string, string>> $active
+     */
+    private function maybeSeedHistory(array $active): void
+    {
+        if ($this->config->get('debug') === true) {
+            return;
+        }
+        if ($this->config->get('cyclone.announce_history_on_enable') === true) {
+            return;
+        }
+
+        $flag = $this->config->path('cyclone_history_seeded');
+        if (is_file($flag)) {
+            return;
+        }
+
+        $seenFile = $this->config->path('cyclone_seen_log');
+        foreach ($active as $storm) {
+            if ($this->isCurrent($storm) && $this->isInRange($storm)) {
+                SeenLog::append($seenFile, $storm['atcf'] . '_' . $storm['datetime']);
+            }
+        }
+        file_put_contents($flag, date('c'));
+        $this->logger->line('Seeded cyclone history (existing advisories will not be announced)');
+    }
+
+    /** @param array<string, string> $storm */
+    private function isInRange(array $storm): bool
+    {
+        [$lat, $lon] = $this->parseCenter($storm['center']);
+        if ($lat === null || $lon === null) {
+            return false;
+        }
+        $distance = GeoMath::haversineMiles($this->config->lat(), $this->config->lon(), $lat, $lon);
+
+        return $distance <= (int) $this->config->get('cyclone.radius_miles');
     }
 
     private function refreshCache(string $cacheFile, bool $scheduled): void
@@ -220,15 +264,6 @@ final class CycloneMonitor
             return [null, null];
         }
         return [(float) trim($parts[0]), (float) trim($parts[1])];
-    }
-
-    private function haversine(float $lat1, float $lon1, float $lat2, float $lon2): int
-    {
-        $r = 3959;
-        $dLat = deg2rad($lat2 - $lat1);
-        $dLon = deg2rad($lon2 - $lon1);
-        $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) ** 2;
-        return (int) round($r * 2 * atan2(sqrt($a), sqrt(1 - $a)));
     }
 
     /** @param array<string, string> $storm */

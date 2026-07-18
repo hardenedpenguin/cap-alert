@@ -14,6 +14,8 @@ use CapAlert\GpsReader;
 use CapAlert\HostHardware;
 use CapAlert\SeenLog;
 use CapAlert\Shell;
+use CapAlert\SpaceWeatherParser;
+use CapAlert\VolcanoParser;
 use CapAlert\WildfireParser;
 
 require __DIR__ . '/../lib/bootstrap.php';
@@ -151,6 +153,48 @@ $assert(str_contains($ownership, 'chown "root:$AST_USER" "$ETC_DIR"'), 'ownershi
 
 $doctorSource = file_get_contents(__DIR__ . '/../lib/Doctor.php') ?: '';
 $assert(str_contains($doctorSource, "get('earthquake.enabled') === true"), 'doctor skips disabled earthquake cache check');
+
+$swJson = file_get_contents(__DIR__ . '/../test/fixtures/swpc-alerts.json') ?: '';
+$swAlerts = SpaceWeatherParser::parseCollection($swJson);
+$assert(count($swAlerts) === 2, 'SpaceWeatherParser parses fixture');
+$assert($swAlerts[0]['product_id'] === 'ALTK07', 'SpaceWeatherParser orders newest first');
+$assert($swAlerts[0]['message_type'] === 'alert', 'SpaceWeatherParser resolves alert message type');
+$assert($swAlerts[0]['geomagnetic_scale'] === 3, 'SpaceWeatherParser extracts geomagnetic scale');
+$assert($swAlerts[1]['message_type'] === 'summary', 'SpaceWeatherParser resolves summary message type');
+$assert($swAlerts[1]['solar_radiation_scale'] === 1, 'SpaceWeatherParser extracts solar radiation scale');
+$assert(str_contains($swAlerts[0]['tts_text'], 'Geomagnetic'), 'SpaceWeatherParser builds TTS text');
+
+$voJson = file_get_contents(__DIR__ . '/../test/fixtures/usgs-vona.json') ?: '';
+$voNotices = VolcanoParser::parseCollection($voJson, 19.42, -155.29);
+$assert(count($voNotices) === 1, 'VolcanoParser parses fixture');
+$assert($voNotices[0]['vnum'] === '332010', 'VolcanoParser reads vnum');
+$assert($voNotices[0]['announcement_key'] === 'test-vona-1', 'VolcanoParser uses notice id as key');
+$assert(
+    $voNotices[0]['distance_miles'] !== null && (int) $voNotices[0]['distance_miles'] < 15,
+    'VolcanoParser computes distance from PSN coords'
+);
+$assert(str_contains(VolcanoParser::ttsText($voNotices[0]), 'Volcano notice for Kilauea'), 'VolcanoParser builds TTS text');
+$assert(VolcanoParser::colorRank('red') > VolcanoParser::colorRank('orange'), 'VolcanoParser ranks colors by severity');
+$voLatest = VolcanoParser::latestPerVolcano([
+    ['vnum' => 'x', 'issued' => 100, 'color_code' => 'orange'],
+    ['vnum' => 'x', 'issued' => 200, 'color_code' => 'yellow'],
+]);
+$assert(count($voLatest) === 1 && (int) $voLatest[0]['issued'] === 200, 'VolcanoParser keeps newest notice per volcano');
+
+$swMonSource = file_get_contents(__DIR__ . '/../lib/SpaceWeatherMonitor.php') ?: '';
+$assert(str_contains($swMonSource, 'maybeSeedHistory'), 'space weather seeds history on first enable');
+$assert(str_contains($swMonSource, 'SeenLog::append'), 'space weather marks seen after playback');
+$voMonSource = file_get_contents(__DIR__ . '/../lib/VolcanoMonitor.php') ?: '';
+$assert(str_contains($voMonSource, 'maybeSeedHistory'), 'volcano seeds history on first enable');
+$assert(str_contains($voMonSource, 'SeenLog::append'), 'volcano marks seen after playback');
+$assert(str_contains($cycloneSource, 'maybeSeedHistory'), 'cyclone seeds history on first enable');
+$assert(str_contains($soundSource, 'writeCache($lookup, $ulaw)'), 'SoundLibrary caches generated TTS clips');
+
+$assert(isset(Config::defaults()['space_weather']), 'space weather config defaults defined');
+$assert(isset(Config::defaults()['volcano']), 'volcano config defaults defined');
+$assert(isset(Config::defaults()['paths']['spaceweather_cache']), 'space weather cache path defined');
+$assert(isset(Config::defaults()['paths']['volcano_cache']), 'volcano cache path defined');
+$assert(Config::defaults()['cyclone']['announce_history_on_enable'] === false, 'cyclone history seeding default defined');
 
 if ($failures > 0) {
     fwrite(STDERR, "ci-unit: $failures failure(s)\n");
