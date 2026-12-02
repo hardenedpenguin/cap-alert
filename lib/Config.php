@@ -91,6 +91,7 @@ final class Config
             ],
             'cyclone' => [
                 'enabled' => false,
+                // Expanded by CycloneMonitor::resolveFeedPaths():
                 // all | /gis-at.xml | /gis-ep.xml | /gis-cp.xml | comma list
                 'feed' => 'all',
                 'radius_miles' => 1000,

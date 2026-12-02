@@ -11,8 +11,12 @@ cap-alert (1.0.3-1) unstable; urgency=medium
     SWPC array rows with stable announcement keys; keep empty TTS sanitize
     results and apply unknown-location fallback only at place callers.
   * Update quiet-hours hold baselines when muting (held file first); clear
-    held catch-up only after enqueue; prefer signatures over event CSV so
-    county shrinks announce; keep name-only cyclone identities distinct.
+    held catch-up only after playback flush; prefer signatures over event
+    CSV so county shrinks announce; keep name-only cyclone identities distinct.
+  * Speak stationary/meandering cyclone movement without a redundant Moving
+    prefix, including feed text like Stationary or Nearly stationary at N mph.
+  * Clear quiet-hours hold only after a queued announce flushes successfully;
+    keep mute-only holds intact and report playback failures from the queue.
   * Preserve cyclone cache per failed basin feed; drop expired features during
     zone carry-forward/merge; fix yearless advisory dates and stationary TTS.
 

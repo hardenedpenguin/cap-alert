@@ -268,12 +268,27 @@ $assert(
     'Application writes held record before observation baselines'
 );
 $assert(
+    str_contains($appSource, 'pendingQuietHoursHoldClear'),
+    'Application tracks pending quiet-hours hold clear after enqueue'
+);
+$assert(
     preg_match(
-        '/queue->enqueue\(\$paths, \$eventsCsv, true\);\s*StateFile::write\(\$playedFlag, date\(\'c\'\)\);\s*\$this->clearQuietHoursHeld\(\);/s',
+        '/\$flushed = \$this->queue->flush\(.*?\);\s*if \(\$flushed && \$this->pendingQuietHoursHoldClear\) \{\s*\$this->clearQuietHoursHeld\(\);/s',
         $appSource
     ) === 1,
-    'Application clears quiet-hours hold only after enqueue'
+    'Application clears quiet-hours hold only after successful flush of queued announce'
 );
+$assert(
+    !preg_match(
+        '/queue->flush\(.*?\);\s*\$this->clearQuietHoursHeld\(\);/s',
+        $appSource
+    ),
+    'Application does not unconditionally clear quiet-hours hold after flush'
+);
+$queueSource = file_get_contents(__DIR__ . '/../lib/PlaybackQueue.php') ?: '';
+$assert(str_contains($queueSource, 'return $ok;'), 'PlaybackQueue flush reports playback success');
+$audioSource = file_get_contents(__DIR__ . '/../lib/AudioPlayer.php') ?: '';
+$assert(str_contains($audioSource, 'function play(') && str_contains($audioSource, 'return false;'), 'AudioPlayer play reports failures');
 $assert(
     str_contains($appSource, 'Prefer signatures when present'),
     'Application prefers signatures over event CSV for change detection'
@@ -286,7 +301,7 @@ $assert(str_contains($stateSource, '=== $expected'), 'StateFile rejects short fw
 $cycloneSource = file_get_contents(__DIR__ . '/../lib/CycloneMonitor.php') ?: '';
 $assert(str_contains($cycloneSource, 'storms_by_feed'), 'CycloneMonitor preserves storms per feed');
 $assert(str_contains($cycloneSource, 'failedFeeds'), 'CycloneMonitor carries storms for failed feeds');
-$assert(str_contains($cycloneSource, 'Nearly stationary|Meandering'), 'CycloneMonitor omits Moving prefix for stationary/meandering');
+$assert(str_contains($cycloneSource, 'Nearly stationary|Meandering|Stationary'), 'CycloneMonitor omits Moving prefix for stationary/meandering');
 $assert(str_contains($cycloneSource, 'yearExplicit'), 'CycloneMonitor resolves yearless advisories against pubdate');
 $writeConfig = file_get_contents(__DIR__ . '/../scripts/write-config-from-debconf.sh') ?: '';
 $assert(str_contains($writeConfig, '"All basins") echo "all"'), 'debconf All basins maps to all');

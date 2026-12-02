@@ -30,6 +30,9 @@ final class Application
     private VolcanoMonitor $volcanoes;
     private TempMonitor $temp;
 
+    /** Clear quiet-hours hold only after a queued NWS announce flushes successfully. */
+    private bool $pendingQuietHoursHoldClear = false;
+
     public function __construct(private readonly Config $config)
     {
         $this->logger = new Logger($config);
@@ -108,7 +111,12 @@ final class Application
             }
 
             $this->temp->run($scheduled);
-            $this->queue->flush($this->player, $this->asterisk, $this->config);
+            // PlaybackQueue is process-local. Keep a mute-only hold intact, and
+            // only drop a catch-up hold after its queued announce flushes OK.
+            $flushed = $this->queue->flush($this->player, $this->asterisk, $this->config);
+            if ($flushed && $this->pendingQuietHoursHoldClear) {
+                $this->clearQuietHoursHeld();
+            }
         } finally {
             $this->lock->release();
             $this->logger->line('CAP-Alert finished');
@@ -277,9 +285,11 @@ final class Application
 
         $paths = $this->counties->prependCountyNames($this->sequencer->paths(), $alertList[0] ?? []);
         $this->waitForSafeWindow($alertList);
-        $this->queue->enqueue($paths, $eventsCsv, true);
-        StateFile::write($playedFlag, date('c'));
-        $this->clearQuietHoursHeld();
+        if ($this->queue->enqueue($paths, $eventsCsv, true)) {
+            StateFile::write($playedFlag, date('c'));
+            // Clear hold only after a successful flush in run(); mute-only holds stay.
+            $this->pendingQuietHoursHoldClear = true;
+        }
 
         $tail = $this->sequencer->buildTail($eventsCsv);
         if ($this->config->get('repeat_expanded_on_tail') === true) {

@@ -24,6 +24,8 @@ php_string_array() {
 	printf '%s' "$1" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' | sed "s/'/\\\\'/g" | sed "s/^/'/;s/$/'/" | paste -sd, - | sed 's/^/[/;s/$/]/;s/^$/[]/'
 }
 
+# Maps debconf cyclone_feed labels to cyclone.feed values consumed by
+# CycloneMonitor::resolveFeedPaths() ("all" => AT+EP+CP GIS feeds).
 feed_path_for_basin() {
 	case "$1" in
 		"All basins") echo "all" ;;

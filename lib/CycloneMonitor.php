@@ -568,7 +568,7 @@ final class CycloneMonitor
         $movement = $this->normalizeMovement($storm['movement'], $storm['headline']);
         if ($movement !== '') {
             $clause = $this->expandDirections($movement);
-            if (preg_match('/^(Nearly stationary|Meandering)$/i', $clause)) {
+            if (preg_match('/^(Nearly stationary|Meandering|Stationary)\b/i', $clause)) {
                 $parts[] = $clause . '.';
             } else {
                 $parts[] = 'Moving ' . $clause . '.';
@@ -582,7 +582,7 @@ final class CycloneMonitor
         $text = trim(preg_replace('/\s+/', ' ', $movement) ?? $movement);
         if ($text === '' || preg_match('/^at\s*mph$/i', $text)) {
             $text = '';
-        } elseif (!preg_match('/\d/', $text) && !preg_match('/[A-Za-z]/', $text) && !preg_match('/stationar/i', $text)) {
+        } elseif (!preg_match('/\d/', $text) && !preg_match('/[A-Za-z]/', $text)) {
             $text = '';
         }
 

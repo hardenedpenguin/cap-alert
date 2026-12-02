@@ -10,11 +10,11 @@ final class PlaybackQueue
     private array $segments = [];
 
     /** @param list<string> $paths @param bool $severeActions Apply courtesy tone / WX enable for warnings */
-    public function enqueue(array $paths, string $label = '', bool $severeActions = false): void
+    public function enqueue(array $paths, string $label = '', bool $severeActions = false): bool
     {
         $paths = array_values(array_filter($paths, 'is_file'));
         if ($paths === []) {
-            return;
+            return false;
         }
 
         $this->segments[] = [
@@ -22,6 +22,8 @@ final class PlaybackQueue
             'label' => $label,
             'severe_actions' => $severeActions,
         ];
+
+        return true;
     }
 
     public function isEmpty(): bool
@@ -29,15 +31,16 @@ final class PlaybackQueue
         return $this->segments === [];
     }
 
-    public function flush(AudioPlayer $player, AsteriskControl $asterisk, Config $config): void
+    public function flush(AudioPlayer $player, AsteriskControl $asterisk, Config $config): bool
     {
         if ($this->segments === []) {
-            return;
+            return true;
         }
 
         $delayMs = max(0, (int) $config->get('audio_delay_ms', 0));
         $output = $config->path('playback_audio');
         $index = 0;
+        $ok = true;
         foreach ($this->segments as $segment) {
             $index++;
             $suffix = count($this->segments) > 1 ? "-$index" : '';
@@ -54,9 +57,13 @@ final class PlaybackQueue
             if ($config->get('asterisk.wx_enable_on_severe') === true && $severe) {
                 $asterisk->enableWxTransmit();
             }
-            $player->play($segment['paths'], $file, $delayMs);
+            if (!$player->play($segment['paths'], $file, $delayMs)) {
+                $ok = false;
+            }
         }
         $this->segments = [];
+
+        return $ok;
     }
 
     private static function eventsContainWarning(string $eventsCsv): bool
