@@ -4,4 +4,7 @@
     compress
     missingok
     notifempty
+    # Recreate as the daemon user so asterisk can keep appending after rotate.
+    create 640 asterisk asterisk
+    su asterisk asterisk
 }

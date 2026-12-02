@@ -14,6 +14,7 @@ use CapAlert\EarthquakeParser;
 use CapAlert\GeoMath;
 use CapAlert\GpsReader;
 use CapAlert\HostHardware;
+use CapAlert\Logger;
 use CapAlert\SeenLog;
 use CapAlert\Shell;
 use CapAlert\SpaceWeatherParser;
@@ -176,6 +177,45 @@ $assert(GpsReader::validateGpsdTpv($missingTime, 0, 3), 'GpsReader allows missin
 $assert(isset(Config::defaults()['gps']['enabled']), 'gps.enabled default defined');
 $ownership = file_get_contents(__DIR__ . '/set-cap-alert-ownership.sh') ?: '';
 $assert(str_contains($ownership, 'chown "root:$AST_USER" "$ETC_DIR"'), 'ownership script sets /etc/cap-alert group');
+$assert(str_contains($ownership, 'touch "$LOG/cap-alert.log"'), 'ownership script seeds primary log file');
+$assert(str_contains($ownership, 'find "$LOG" -type f -exec chmod 640'), 'ownership script chmods log files 640');
+
+$logrotate = file_get_contents(__DIR__ . '/../etc/logrotate.d/cap-alert') ?: '';
+$assert(str_contains($logrotate, 'create 640 asterisk asterisk'), 'logrotate recreates logs as asterisk');
+$assert(str_contains($logrotate, 'su asterisk asterisk'), 'logrotate runs as asterisk');
+
+$serviceSource = file_get_contents(__DIR__ . '/../etc/systemd/system/cap-alert.service') ?: '';
+$assert(str_contains($serviceSource, 'StandardOutput=journal'), 'systemd unit logs stdout to journal');
+$assert(str_contains($serviceSource, 'ExecStartPre=+/usr/lib/cap-alert/set-cap-alert-ownership'), 'systemd ensures ownership before run');
+
+$logTmp = sys_get_temp_dir() . '/cap-alert-logger-test-' . getmypid();
+@mkdir($logTmp, 0755, true);
+$writableLogger = new Logger(new Config([
+    'node' => '1',
+    'lat' => '1',
+    'lon' => '1',
+    'paths' => ['log_dir' => $logTmp],
+]));
+$writableLogger->log('ok-entry');
+$assert(is_file($writableLogger->logFilePath()), 'Logger creates primary log when writable');
+$assert(str_contains((string) file_get_contents($writableLogger->logFilePath()), 'ok-entry'), 'Logger appends status line');
+
+$blocked = $logTmp . '/blocked';
+@mkdir($blocked, 0555, true);
+@chmod($blocked, 0555);
+$fallbackLogger = new Logger(new Config([
+    'node' => '1',
+    'lat' => '1',
+    'lon' => '1',
+    'paths' => ['log_dir' => $blocked],
+]));
+ob_start();
+$fallbackLogger->log('fallback-entry');
+$warnOut = ob_get_clean();
+$assert(!str_contains((string) $warnOut, 'Warning'), 'Logger does not emit PHP warnings on unwritable log');
+$assert(str_contains($fallbackLogger->logFilePath(), sys_get_temp_dir()), 'Logger falls back to temp log dir');
+@chmod($blocked, 0755);
+@exec('rm -rf ' . escapeshellarg($logTmp));
 
 $doctorSource = file_get_contents(__DIR__ . '/../lib/Doctor.php') ?: '';
 $assert(str_contains($doctorSource, "get('earthquake.enabled') === true"), 'doctor skips disabled earthquake cache check');

@@ -45,6 +45,10 @@ See `/var/log/cap-alert/failures.log` for exit codes and journal excerpts. Enabl
 
 ## Permission errors after upgrade
 
-Since 1.0.4-3, CAP-Alert runs as `asterisk`. Reinstall or run `sudo dpkg-reconfigure cap-alert` to reset ownership on `/var/lib/cap-alert`, `/var/log/cap-alert`, and `/etc/cap-alert`. Config should be `root:asterisk` mode 640; the config directory should be `root:asterisk` mode 750.
+CAP-Alert runs as `asterisk`. Reinstall or run `sudo /usr/lib/cap-alert/set-cap-alert-ownership` (or `sudo dpkg-reconfigure cap-alert`) to reset ownership on `/var/lib/cap-alert`, `/var/log/cap-alert`, and `/etc/cap-alert`. Config should be `root:asterisk` mode 640; the config directory should be `root:asterisk` mode 750; log files under `/var/log/cap-alert` should be `asterisk:asterisk` mode 640.
+
+If you see `Permission denied` writing `/var/log/cap-alert/cap-alert.log`, ownership was likely reset by an old logrotate/`root` create. Run the ownership script above; since 1.0.4-1 logrotate recreates logs as `asterisk` and the Logger falls back to `/tmp` instead of emitting PHP warnings.
+
+Stdout from the systemd unit goes to the journal (`journalctl -u cap-alert.service`); application status lines still land in `/var/log/cap-alert/cap-alert.log`.
 
 If `cap-alert doctor` reports Asterisk unreachable, confirm Asterisk is running and that you are testing as `asterisk` (`sudo -u asterisk asterisk -rx 'core show version'`).

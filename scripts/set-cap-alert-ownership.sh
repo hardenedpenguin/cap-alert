@@ -16,10 +16,14 @@ install -d -m 755 "$LOG"
 ETC_DIR="$(dirname "$CONFIG")"
 install -d -m 750 "$ETC_DIR"
 
+# Ensure the primary service log exists before systemd append= creates it as root.
+touch "$LOG/cap-alert.log" "$LOG/failures.log" 2>/dev/null || true
+
 chown -R "$AST_USER:$AST_USER" "$STATE" "$LOG"
 find "$STATE" -type d -exec chmod 750 {} \;
 find "$STATE" -type f -exec chmod 640 {} \; 2>/dev/null || true
 chmod 755 "$LOG"
+find "$LOG" -type f -exec chmod 640 {} \; 2>/dev/null || true
 chown "root:$AST_USER" "$ETC_DIR"
 chmod 750 "$ETC_DIR"
 

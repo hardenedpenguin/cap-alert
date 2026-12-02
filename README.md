@@ -289,8 +289,8 @@ Scheduled polling uses **cap-alert.timer** (systemd). Check interval is set in t
 
 ```bash
 systemctl status cap-alert.timer    # next run, last result
-journalctl -u cap-alert.service     # recent scheduled runs
-tail -f /var/log/cap-alert/cap-alert.log
+journalctl -u cap-alert.service     # recent scheduled runs (unit stdout/stderr)
+tail -f /var/log/cap-alert/cap-alert.log   # application Logger status lines
 ```
 
 Failed runs are logged to `/var/log/cap-alert/failures.log` (includes journal excerpt).

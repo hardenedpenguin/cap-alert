@@ -8,9 +8,12 @@ OnFailure=cap-alert-failure.service
 Type=oneshot
 User=asterisk
 Group=asterisk
+ExecStartPre=+/usr/lib/cap-alert/set-cap-alert-ownership
 ExecStart=/usr/bin/cap-alert run
-StandardOutput=append:/var/log/cap-alert/cap-alert.log
-StandardError=append:/var/log/cap-alert/cap-alert.log
+# Keep stdout/stderr in the journal so systemd does not create root-owned
+# files under /var/log/cap-alert. Application logging still uses Logger.
+StandardOutput=journal
+StandardError=journal
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=false

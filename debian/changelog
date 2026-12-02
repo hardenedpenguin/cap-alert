@@ -1,3 +1,14 @@
+cap-alert (1.0.4-1) unstable; urgency=medium
+
+  * Harden /var/log/cap-alert ownership: logrotate create as asterisk,
+    ownership script seeds log files and chmods 640, failure helper re-chowns.
+  * Logger falls back to a temp log when the primary path is unwritable and no
+    longer emits PHP warnings on permission errors.
+  * Send systemd unit stdout/stderr to the journal instead of appending the
+    application log as root; ensure ownership before each service run.
+
+ -- Jory A. Pratt <geekypenguin@gmail.com>  Wed, 02 Dec 2026 11:50:00 -0600
+
 cap-alert (1.0.3-1) unstable; urgency=medium
 
   * Poll all NHC basins by default (Atlantic, Eastern Pacific, Central Pacific)
