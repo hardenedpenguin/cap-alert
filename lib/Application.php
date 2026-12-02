@@ -172,18 +172,35 @@ final class Application
         $eventsFile = $this->config->path('events_file');
         $signatureFile = $this->config->path('alert_signature_file');
         $eventsCsv = (string) $serialized['events'];
-        $signatures = AlertDedup::signatures($serialized['alert_list'] ?? []);
+        /** @var list<array<string, mixed>> $alertList */
+        $alertList = $serialized['alert_list'] ?? [];
+        $signatures = AlertDedup::signatures($alertList);
         $previousSignatures = $this->readSignatures($signatureFile);
         $status = 'new';
 
-        if ($previousSignatures !== [] && AlertDedup::sameSignatureSet($signatures, $previousSignatures)) {
-            $status = 'unchanged';
-            $this->logger->line('Alerts unchanged (signature match)');
+        // Prefer signatures when present so same event name with changed counties
+        // is treated as new (events CSV alone cannot see county coverage changes).
+        if ($previousSignatures !== []) {
+            if (AlertDedup::sameSignatureSet($signatures, $previousSignatures)) {
+                $status = 'unchanged';
+                $this->logger->line('Alerts unchanged (signature match)');
+            } else {
+                $this->logger->log('New alert ' . $eventsCsv);
+            }
         } elseif (is_file($eventsFile) && trim(StateFile::read($eventsFile)) === $eventsCsv) {
             $status = 'unchanged';
             $this->logger->line('Events unchanged');
         } else {
             $this->logger->log('New alert ' . $eventsCsv);
+        }
+
+        // Alerts muted overnight should voice once quiet hours end if still active.
+        // Keep the held record until enqueue succeeds so a failed announce can retry.
+        if ($status === 'unchanged' && $this->shouldAnnounceHeldAlerts($signatures)) {
+            $status = 'new';
+            $this->logger->line('Quiet-hours catch-up: announcing held alerts');
+        } elseif ($status === 'unchanged') {
+            $this->pruneQuietHoursHeld($signatures);
         }
 
         $playedFlag = $this->config->path('alert_played_flag');
@@ -196,12 +213,8 @@ final class Application
             return;
         }
 
-        /** @var list<array<string, mixed>> $alertList */
-        $alertList = $serialized['alert_list'] ?? [];
         if ($this->shouldMuteAllAlerts($alertList)) {
-            $this->logger->line('Alerts suppressed by quiet hours');
-            StateFile::write($eventsFile, $eventsCsv);
-            StateFile::writeJson($signatureFile, $signatures);
+            $this->holdAlertsForQuietHours($eventsCsv, $signatures);
             return;
         }
 
@@ -266,6 +279,7 @@ final class Application
         $this->waitForSafeWindow($alertList);
         $this->queue->enqueue($paths, $eventsCsv, true);
         StateFile::write($playedFlag, date('c'));
+        $this->clearQuietHoursHeld();
 
         $tail = $this->sequencer->buildTail($eventsCsv);
         if ($this->config->get('repeat_expanded_on_tail') === true) {
@@ -303,13 +317,106 @@ final class Application
     private function cleanupAlertState(): void
     {
         foreach ([
-            'events_file', 'alert_signature_file', 'headlines_file', 'descriptions_file', 'tail_audio',
-            'special_ulaw', 'special_text',
+            'events_file', 'alert_signature_file', 'quiet_hours_held_file', 'headlines_file', 'descriptions_file',
+            'tail_audio', 'special_ulaw', 'special_text',
         ] as $key) {
             $path = $this->config->path($key);
             if (is_file($path)) {
                 unlink($path);
             }
+        }
+    }
+
+    /** @param list<string> $signatures */
+    private function holdAlertsForQuietHours(string $eventsCsv, array $signatures): void
+    {
+        $announceHeld = $this->config->get('quiet_hours_window.announce_held_on_end') !== false;
+        if ($announceHeld) {
+            // Persist the hold before baselines so an interrupted write cannot
+            // mark the alert unchanged without a catch-up record.
+            StateFile::writeJson($this->config->path('quiet_hours_held_file'), [
+                'held_at' => date('c'),
+                'events' => $eventsCsv,
+                'signatures' => $signatures,
+            ]);
+        } else {
+            $this->clearQuietHoursHeld();
+        }
+
+        // Always update observation baselines so later products compare against
+        // the latest muted set, not stale pre-quiet playback state.
+        StateFile::write($this->config->path('events_file'), $eventsCsv);
+        StateFile::writeJson($this->config->path('alert_signature_file'), $signatures);
+
+        if ($announceHeld) {
+            $this->logger->line('Alerts held for quiet-hours catch-up');
+            return;
+        }
+
+        $this->logger->line('Alerts suppressed by quiet hours');
+    }
+
+    /** @param list<string> $signatures */
+    private function shouldAnnounceHeldAlerts(array $signatures): bool
+    {
+        if ($this->config->get('quiet_hours_window.announce_held_on_end') === false) {
+            return false;
+        }
+        if ($this->quietHours->isActive()) {
+            return false;
+        }
+
+        $held = $this->readQuietHoursHeld();
+        if ($held === null) {
+            return false;
+        }
+
+        $heldSignatures = $held['signatures'] ?? [];
+        if (!is_array($heldSignatures) || $heldSignatures === []) {
+            return false;
+        }
+
+        $heldSignatures = array_values(array_filter($heldSignatures, 'is_string'));
+
+        return AlertDedup::sameSignatureSet($signatures, $heldSignatures);
+    }
+
+    /** @param list<string> $signatures */
+    private function pruneQuietHoursHeld(array $signatures): void
+    {
+        $held = $this->readQuietHoursHeld();
+        if ($held === null) {
+            return;
+        }
+        $heldSignatures = $held['signatures'] ?? [];
+        if (!is_array($heldSignatures)) {
+            $this->clearQuietHoursHeld();
+            return;
+        }
+        $heldSignatures = array_values(array_filter($heldSignatures, 'is_string'));
+        if (!AlertDedup::sameSignatureSet($signatures, $heldSignatures)) {
+            // Active set changed while held; drop stale hold so a later new alert can play.
+            $this->clearQuietHoursHeld();
+        }
+    }
+
+    /** @return array<string, mixed>|null */
+    private function readQuietHoursHeld(): ?array
+    {
+        $file = $this->config->path('quiet_hours_held_file');
+        if (!is_file($file)) {
+            return null;
+        }
+        $data = json_decode(StateFile::read($file), true);
+
+        return is_array($data) ? $data : null;
+    }
+
+    private function clearQuietHoursHeld(): void
+    {
+        $file = $this->config->path('quiet_hours_held_file');
+        if (is_file($file)) {
+            unlink($file);
         }
     }
 

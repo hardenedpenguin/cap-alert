@@ -23,7 +23,25 @@ final class StateFile
         }
 
         $tmp = $dir . '/.' . basename($file) . '.' . getmypid() . '.tmp';
-        if (file_put_contents($tmp, $content, LOCK_EX) === false) {
+        $handle = @fopen($tmp, 'wb');
+        if ($handle === false) {
+            return false;
+        }
+
+        $expected = strlen($content);
+        $written = false;
+        $ok = flock($handle, LOCK_EX);
+        if ($ok) {
+            $written = fwrite($handle, $content);
+            $ok = $written !== false
+                && $written === $expected
+                && fflush($handle)
+                && fsync($handle);
+        }
+        flock($handle, LOCK_UN);
+        fclose($handle);
+
+        if (!$ok) {
             @unlink($tmp);
             return false;
         }

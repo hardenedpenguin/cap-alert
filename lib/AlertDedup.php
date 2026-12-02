@@ -83,15 +83,39 @@ final class AlertDedup
             usort($group, static fn(array $a, array $b): int => self::issueTime($b) <=> self::issueTime($a));
             $winners = [];
             foreach ($group as $alert) {
-                $overlap = false;
-                foreach ($winners as $winner) {
+                $overlapIndex = null;
+                foreach ($winners as $idx => $winner) {
                     if (self::shareCounty($alert, $winner)) {
-                        $overlap = true;
+                        $overlapIndex = $idx;
                         break;
                     }
                 }
-                if (!$overlap) {
+                if ($overlapIndex === null) {
                     $winners[] = $alert;
+                    continue;
+                }
+
+                // Fold counties that only appear on the older product into the
+                // kept newer alert so coverage is not silently dropped.
+                $keptCodes = [];
+                foreach ($winners as $winner) {
+                    foreach (self::countySet($winner) as $code) {
+                        $keptCodes[$code] = $code;
+                    }
+                }
+                $missing = [];
+                foreach (self::countySet($alert) as $code) {
+                    if (!isset($keptCodes[$code])) {
+                        $missing[$code] = $code;
+                    }
+                }
+                if ($missing !== []) {
+                    $merged = self::countySet($winners[$overlapIndex]);
+                    foreach ($missing as $code) {
+                        $merged[] = $code;
+                    }
+                    sort($merged);
+                    $winners[$overlapIndex]['county_codes'] = array_values(array_unique($merged));
                 }
             }
             $kept = array_merge($kept, $winners);

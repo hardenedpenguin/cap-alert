@@ -95,11 +95,15 @@ final class GpsReader
 
         $timestamp = $json['time'] ?? null;
         if (!is_string($timestamp) || $timestamp === '') {
-            return true;
+            // Missing timestamp cannot prove freshness; reject when age checks are enabled.
+            return false;
         }
         $fixTime = strtotime($timestamp);
+        if ($fixTime === false) {
+            return false;
+        }
 
-        return $fixTime !== false && (time() - $fixTime) <= $maxAge;
+        return (time() - $fixTime) <= $maxAge;
     }
 
     /** @return array{0: float, 1: float}|null */

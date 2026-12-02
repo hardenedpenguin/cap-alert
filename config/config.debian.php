@@ -24,9 +24,15 @@ return [
     'debug_alert_file' => '/usr/share/cap-alert/test_alert.json',
     'expand_descriptions' => true,
     'repeat_expanded_on_tail' => false,
+    'quiet_hours_window' => [
+        'start' => '01:00',
+        'end' => '07:00',
+        'allow_severe' => true,
+        'announce_held_on_end' => true,
+    ],
     'cyclone' => [
         'enabled' => false,
-        'feed' => '/gis-at.xml',
+        'feed' => 'all',
         'radius_miles' => 1000,
         'hurricanes_only' => false,
         'cache_minutes' => 60,

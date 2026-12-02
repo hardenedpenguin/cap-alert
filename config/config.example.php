@@ -21,6 +21,7 @@ return [
         'start' => '01:00',
         'end' => '07:00',
         'allow_severe' => true,
+        'announce_held_on_end' => true,
     ],
     'hold_minutes' => 25,
     'replay_hours' => 4,
@@ -45,10 +46,11 @@ return [
     'cyclone' => [
         'enabled' => false,
         // Supported NHC GIS feeds (see README):
+        //   all          Atlantic + Eastern Pacific + Central Pacific
         //   /gis-at.xml  Atlantic / Gulf / Caribbean
         //   /gis-ep.xml  Eastern Pacific
         //   /gis-cp.xml  Central Pacific (Hawaii)
-        'feed' => '/gis-at.xml',
+        'feed' => 'all',
         'radius_miles' => 1000,
         'hurricanes_only' => false,
         'cache_minutes' => 60,

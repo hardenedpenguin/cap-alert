@@ -42,7 +42,7 @@ final class SpaceWeatherParser
             if (!is_array($item)) {
                 continue;
             }
-            $parsed = self::parseItem($item);
+            $parsed = array_is_list($item) ? self::parseRow($item) : self::parseItem($item);
             if ($parsed === null || isset($seen[$parsed['announcement_key']])) {
                 continue;
             }
@@ -55,6 +55,39 @@ final class SpaceWeatherParser
         return $alerts;
     }
 
+    /**
+     * Legacy SWPC rows: [product_id, date, time, title, message].
+     *
+     * @param list<mixed> $row
+     * @return array<string, mixed>|null
+     */
+    public static function parseRow(array $row): ?array
+    {
+        if (count($row) < 5) {
+            return null;
+        }
+
+        $productId = trim((string) ($row[0] ?? ''));
+        $date = trim((string) ($row[1] ?? ''));
+        $time = trim((string) ($row[2] ?? ''));
+        $title = trim((string) ($row[3] ?? ''));
+        $message = trim((string) ($row[4] ?? ''));
+        if ($productId === '' || $message === '') {
+            return null;
+        }
+
+        $issueDatetime = trim($date . ($time !== '' ? ' ' . $time : ''));
+
+        return self::buildParsed(
+            $productId,
+            $title,
+            $message,
+            $date,
+            $time,
+            $productId . ':' . $issueDatetime
+        );
+    }
+
     /** @param array<string, mixed> $item @return array<string, mixed>|null */
     public static function parseItem(array $item): ?array
     {
@@ -65,7 +98,34 @@ final class SpaceWeatherParser
         }
 
         $issueDatetime = trim((string) ($item['issue_datetime'] ?? ''));
+        $date = $issueDatetime;
+        $time = '';
+        if (str_contains($issueDatetime, ' ')) {
+            [$date, $time] = explode(' ', $issueDatetime, 2);
+        }
         $title = trim((string) ($item['title'] ?? ''));
+
+        return self::buildParsed(
+            $productId,
+            $title,
+            $message,
+            $date,
+            $time,
+            $productId . ':' . $issueDatetime
+        );
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function buildParsed(
+        string $productId,
+        string $title,
+        string $message,
+        string $date,
+        string $time,
+        string $announcementKey
+    ): ?array {
+        $title = trim($title);
+        $message = trim($message);
         if ($title === '') {
             $title = self::extractTitle($message);
         }
@@ -76,6 +136,8 @@ final class SpaceWeatherParser
             return null;
         }
 
+        $issueDatetime = trim($date . ($time !== '' ? ' ' . $time : ''));
+
         return [
             'product_id' => $productId,
             'title' => $title,
@@ -84,7 +146,7 @@ final class SpaceWeatherParser
             'geomagnetic_scale' => self::extractScale('/\bG(\d)\b/i', $combined),
             'radio_blackout_scale' => self::extractScale('/\bR(\d)\b/i', $combined),
             'solar_radiation_scale' => self::extractScale('/\bS(\d)\b/i', $combined),
-            'announcement_key' => $productId . ':' . $issueDatetime,
+            'announcement_key' => $announcementKey,
             'issued' => self::parseIssued($issueDatetime),
             'tts_text' => $tts,
         ];

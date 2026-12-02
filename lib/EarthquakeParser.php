@@ -104,11 +104,16 @@ final class EarthquakeParser
         }
         $tsunamiPart = !empty($event['tsunami']) ? ' Tsunami information is available for this event.' : '';
 
+        $place = GeoMath::sanitizeForTts((string) $event['place']);
+        if ($place === '') {
+            $place = 'unknown location';
+        }
+
         return trim(sprintf(
             'Earthquake magnitude %s, %d miles from your position, %s%s.%s',
             $magStr,
             (int) $event['distance_miles'],
-            GeoMath::sanitizeForTts((string) $event['place']),
+            $place,
             $depthPart,
             $tsunamiPart
         ));

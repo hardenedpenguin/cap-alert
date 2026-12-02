@@ -6,6 +6,22 @@ namespace CapAlert;
 
 final class CycloneMonitor
 {
+    private const BASIN_FEEDS = ['/gis-at.xml', '/gis-ep.xml', '/gis-cp.xml'];
+
+    /** @var array<string, int> */
+    private const TZ_OFFSETS = [
+        'AST' => -4,
+        'ADT' => -3,
+        'EDT' => -4,
+        'EST' => -5,
+        'CDT' => -5,
+        'CST' => -6,
+        'MDT' => -6,
+        'MST' => -7,
+        'PDT' => -7,
+        'PST' => -8,
+    ];
+
     public function __construct(
         private readonly Config $config,
         private readonly HttpClient $http,
@@ -27,13 +43,12 @@ final class CycloneMonitor
         $cacheFile = $this->config->path('cyclone_cache');
         $this->refreshCache($cacheFile, $scheduled);
 
-        $xml = is_file($cacheFile) ? (string) file_get_contents($cacheFile) : '';
-        if ($xml === '') {
+        $storms = $this->loadStorms($cacheFile);
+        if ($storms === []) {
             $this->logger->line('No cyclone data');
             return;
         }
 
-        $storms = $this->parseXml($xml);
         $active = $this->filterActive($storms);
         if ($this->config->get('cyclone.hurricanes_only') === true) {
             $active = array_values(array_filter($active, fn(array $s): bool => str_contains(strtolower($s['type']), 'hurricane')));
@@ -110,9 +125,70 @@ final class CycloneMonitor
 
         if (!$this->config->get('debug')) {
             foreach ($toMarkSeen as $storm) {
-                SeenLog::append($this->config->path('cyclone_seen_log'), $storm['atcf'] . '_' . $storm['datetime']);
+                SeenLog::append($this->config->path('cyclone_seen_log'), self::stormIdentity($storm));
             }
         }
+    }
+
+    /**
+     * Stable identity for cache/history: prefer ATCF, else name-only storms.
+     *
+     * @param array<string, string> $storm
+     */
+    public static function stormIdentity(array $storm): string
+    {
+        $atcf = trim((string) ($storm['atcf'] ?? ''));
+        $datetime = trim((string) ($storm['datetime'] ?? ''));
+        if ($atcf !== '') {
+            return $atcf . '_' . $datetime;
+        }
+
+        $name = strtoupper(trim(preg_replace('/\s+/', ' ', (string) ($storm['name'] ?? '')) ?? ''));
+        if ($name !== '') {
+            return 'name:' . $name . '_' . $datetime;
+        }
+
+        return '_' . $datetime;
+    }
+
+    /**
+     * Resolve configured feed path into one or more NHC GIS feed paths.
+     *
+     * @return list<string>
+     */
+    public static function resolveFeedPaths(string $feedPath): array
+    {
+        $raw = trim($feedPath);
+        if ($raw === '') {
+            return ['/gis-at.xml'];
+        }
+
+        $lower = strtolower($raw);
+        if (in_array($lower, ['all', '*', '/gis-all', '/gis-all.xml', 'gis-all.xml'], true)) {
+            return self::BASIN_FEEDS;
+        }
+
+        if (str_contains($raw, ',')) {
+            $paths = [];
+            foreach (explode(',', $raw) as $part) {
+                $part = trim($part);
+                if ($part === '') {
+                    continue;
+                }
+                if (!str_starts_with($part, '/')) {
+                    $part = '/' . $part;
+                }
+                $paths[] = $part;
+            }
+
+            return $paths !== [] ? $paths : ['/gis-at.xml'];
+        }
+
+        if (!str_starts_with($raw, '/')) {
+            $raw = '/' . $raw;
+        }
+
+        return [$raw];
     }
 
     /**
@@ -138,7 +214,7 @@ final class CycloneMonitor
         $seenFile = $this->config->path('cyclone_seen_log');
         foreach ($active as $storm) {
             if ($this->isCurrent($storm) && $this->isInRange($storm)) {
-                SeenLog::append($seenFile, $storm['atcf'] . '_' . $storm['datetime']);
+                SeenLog::append($seenFile, self::stormIdentity($storm));
             }
         }
         file_put_contents($flag, date('c'));
@@ -168,15 +244,155 @@ final class CycloneMonitor
             }
         }
 
-        $feed = ltrim((string) $this->config->get('cyclone.feed'), '/');
-        $url = "https://www.nhc.noaa.gov/$feed";
-        $response = $this->http->get($url, ['Accept: application/xml']);
-        if ($response['ok']) {
-            StateFile::write($cacheFile, $response['body']);
-            $this->logger->line('Cyclone cache updated');
-        } else {
-            $this->logger->line('Cyclone fetch failed — using cache if present');
+        $feeds = self::resolveFeedPaths((string) $this->config->get('cyclone.feed', 'all'));
+        $previousByFeed = $this->loadStormsByFeed($cacheFile);
+        $stormsByFeed = [];
+        $anySuccess = false;
+        $failedFeeds = [];
+
+        foreach ($feeds as $feed) {
+            $url = 'https://www.nhc.noaa.gov' . $feed;
+            $response = $this->http->get($url, ['Accept: application/xml']);
+            if (!$response['ok']) {
+                $this->logger->line("Cyclone fetch failed for $feed");
+                $failedFeeds[] = $feed;
+                $stormsByFeed[$feed] = $previousByFeed[$feed] ?? [];
+                continue;
+            }
+            $anySuccess = true;
+            if (stripos($response['body'], 'no tropical cyclones') !== false) {
+                $stormsByFeed[$feed] = [];
+                continue;
+            }
+            $stormsByFeed[$feed] = $this->parseXml($response['body']);
         }
+
+        if (!$anySuccess) {
+            $this->logger->line('Cyclone fetch failed — using cache if present');
+            return;
+        }
+
+        $storms = [];
+        $seen = [];
+        foreach ($feeds as $feed) {
+            foreach ($stormsByFeed[$feed] ?? [] as $storm) {
+                $key = self::stormIdentity($storm);
+                if ($key === '_' || isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $storms[] = $storm;
+            }
+        }
+
+        StateFile::writeJson($cacheFile, [
+            'storms' => $storms,
+            'feeds' => $feeds,
+            'storms_by_feed' => $stormsByFeed,
+        ]);
+        $carried = count($failedFeeds);
+        $this->logger->line(
+            'Cyclone cache updated (' . count($feeds) . ' feed(s), ' . count($storms) . ' storm(s)'
+            . ($carried > 0 ? ", carried $carried failed feed(s)" : '')
+            . ')'
+        );
+    }
+
+    /** @return list<array<string, string>> */
+    private function loadStorms(string $cacheFile): array
+    {
+        $byFeed = $this->loadStormsByFeed($cacheFile);
+        if ($byFeed === []) {
+            return [];
+        }
+
+        $storms = [];
+        $seen = [];
+        foreach ($byFeed as $list) {
+            foreach ($list as $storm) {
+                $key = self::stormIdentity($storm);
+                if ($key === '_' || isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $storms[] = $storm;
+            }
+        }
+
+        return $storms;
+    }
+
+    /**
+     * @return array<string, list<array<string, string>>>
+     */
+    private function loadStormsByFeed(string $cacheFile): array
+    {
+        if (!is_file($cacheFile)) {
+            return [];
+        }
+
+        $raw = (string) file_get_contents($cacheFile);
+        if ($raw === '') {
+            return [];
+        }
+
+        $json = json_decode($raw, true);
+        if (is_array($json) && isset($json['storms_by_feed']) && is_array($json['storms_by_feed'])) {
+            $byFeed = [];
+            foreach ($json['storms_by_feed'] as $feed => $list) {
+                if (!is_string($feed) || !is_array($list)) {
+                    continue;
+                }
+                $storms = [];
+                foreach ($list as $storm) {
+                    if (is_array($storm)) {
+                        $storms[] = array_map(static fn($v): string => (string) $v, $storm);
+                    }
+                }
+                $byFeed[$feed] = $storms;
+            }
+
+            return $byFeed;
+        }
+
+        if (is_array($json) && isset($json['storms']) && is_array($json['storms'])) {
+            $storms = [];
+            foreach ($json['storms'] as $storm) {
+                if (is_array($storm)) {
+                    $storms[] = array_map(static fn($v): string => (string) $v, $storm);
+                }
+            }
+
+            return self::partitionStormsByFeed($storms);
+        }
+
+        // Legacy raw XML cache from single-feed installs.
+        return self::partitionStormsByFeed($this->parseXml($raw));
+    }
+
+    /**
+     * @param list<array<string, string>> $storms
+     * @return array<string, list<array<string, string>>>
+     */
+    private static function partitionStormsByFeed(array $storms): array
+    {
+        $byFeed = [
+            '/gis-at.xml' => [],
+            '/gis-ep.xml' => [],
+            '/gis-cp.xml' => [],
+        ];
+        foreach ($storms as $storm) {
+            $atcf = strtoupper((string) ($storm['atcf'] ?? ''));
+            if (str_starts_with($atcf, 'EP')) {
+                $byFeed['/gis-ep.xml'][] = $storm;
+            } elseif (str_starts_with($atcf, 'CP')) {
+                $byFeed['/gis-cp.xml'][] = $storm;
+            } else {
+                $byFeed['/gis-at.xml'][] = $storm;
+            }
+        }
+
+        return $byFeed;
     }
 
     /** @return list<array<string, string>> */
@@ -189,19 +405,21 @@ final class CycloneMonitor
 
         foreach (explode("\n", $xml) as $line) {
             $line = trim($line);
+            if (str_contains($line, '<description')) {
+                continue;
+            }
             if (str_contains($line, '<pubDate>')) {
                 $pubDate = $this->xmlValue($line);
             }
-            if (str_contains($line, '<nhc:Cyclone')) {
+            if (preg_match('/<(?:nhc:)?Cyclone\b/i', $line)) {
                 $inside = true;
                 continue;
             }
-            if (str_contains($line, '</nhc:Cyclone>')) {
+            if (preg_match('/<\/(?:nhc:)?Cyclone>/i', $line)) {
                 $fields['pubdate'] = $pubDate;
-                if (!preg_match('/\b\d{4}\b/', $fields['datetime'])) {
-                    $fields['datetime'] .= ' ' . date('Y');
+                if ($fields['atcf'] !== '' || $fields['name'] !== '') {
+                    $storms[] = $fields;
                 }
-                $storms[] = $fields;
                 $fields = array_fill_keys(['center', 'type', 'name', 'wallet', 'atcf', 'datetime', 'movement', 'pressure', 'wind', 'headline'], '');
                 $inside = false;
                 continue;
@@ -210,7 +428,7 @@ final class CycloneMonitor
                 continue;
             }
             foreach (array_keys($fields) as $key) {
-                if (str_contains($line, "<nhc:$key>")) {
+                if (preg_match('/<(?:nhc:)?' . preg_quote($key, '/') . '>/i', $line)) {
                     $fields[$key] = $this->xmlValue($line);
                 }
             }
@@ -224,7 +442,7 @@ final class CycloneMonitor
     {
         $active = [];
         foreach ($storms as $storm) {
-            if ((int) $storm['wind'] === 0) {
+            if (!preg_match('/(\d+)/', $storm['wind'], $m) || (int) $m[1] === 0) {
                 continue;
             }
             $headline = strtoupper($storm['headline']);
@@ -241,19 +459,90 @@ final class CycloneMonitor
     private function isCurrent(array $storm): bool
     {
         $maxHours = (int) $this->config->get('cyclone.max_advisory_age_hours', 5);
-        $time = strtotime($storm['pubdate'] ?? '');
-        if ($time === false) {
+        $time = $this->parseAdvisoryTime($storm['datetime'] ?? '', $storm['pubdate'] ?? '')
+            ?? $this->parseAdvisoryTime($storm['pubdate'] ?? '');
+        if ($time === null) {
             return false;
         }
+
         return (time() - $time) / 3600 <= $maxHours;
+    }
+
+    private function parseAdvisoryTime(string $value, string $reference = ''): ?int
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T/', $value)) {
+            $time = strtotime($value);
+            return $time === false ? null : $time;
+        }
+
+        // e.g. "5:00 PM EDT Mon Aug 19" or "11:00 AM CDT Tue Sep 2 2026"
+        if (preg_match(
+            '/^(\d{1,2}):(\d{2})\s*(AM|PM)\s+([A-Z]{2,4})\s+\w+\s+(\w+)\s+(\d{1,2})(?:\s+(\d{4}))?/i',
+            $value,
+            $m
+        )) {
+            $hour = (int) $m[1];
+            $minute = (int) $m[2];
+            $ampm = strtoupper($m[3]);
+            $tz = strtoupper($m[4]);
+            $month = $m[5];
+            $day = (int) $m[6];
+            $yearExplicit = isset($m[7]) && $m[7] !== '';
+            $anchor = null;
+            if (!$yearExplicit && $reference !== '') {
+                $anchor = $this->parseAdvisoryTime($reference);
+            }
+            $year = $yearExplicit
+                ? (int) $m[7]
+                : (int) gmdate('Y', $anchor ?? time());
+            if ($ampm === 'PM' && $hour < 12) {
+                $hour += 12;
+            }
+            if ($ampm === 'AM' && $hour === 12) {
+                $hour = 0;
+            }
+            $offset = self::TZ_OFFSETS[$tz] ?? null;
+            if ($offset === null) {
+                return null;
+            }
+            $stamp = strtotime(sprintf('%s %d %d %02d:%02d:00 UTC', $month, $day, $year, $hour, $minute));
+            if ($stamp === false) {
+                return null;
+            }
+            $result = $stamp - ($offset * 3600);
+
+            if (!$yearExplicit) {
+                $pivot = $anchor ?? time();
+                // Dec 31 advisories published after New Year resolve into the prior year.
+                if ($result - $pivot > 36 * 3600) {
+                    $stamp = strtotime(sprintf('%s %d %d %02d:%02d:00 UTC', $month, $day, $year - 1, $hour, $minute));
+                    if ($stamp === false) {
+                        return null;
+                    }
+                    $result = $stamp - ($offset * 3600);
+                }
+                if ($result - time() > 36 * 3600) {
+                    return null;
+                }
+            }
+
+            return $result;
+        }
+
+        $time = strtotime($value);
+
+        return $time === false ? null : $time;
     }
 
     /** @param array<string, string> $storm */
     private function isAlreadySeen(array $storm): bool
     {
-        $key = $storm['atcf'] . '_' . $storm['datetime'];
-
-        return SeenLog::contains($this->config->path('cyclone_seen_log'), $key);
+        return SeenLog::contains($this->config->path('cyclone_seen_log'), self::stormIdentity($storm));
     }
 
     /** @return array{0: ?float, 1: ?float} */
@@ -276,10 +565,40 @@ final class CycloneMonitor
         if ($storm['wind'] !== '') {
             $parts[] = "Wind speed {$storm['wind']}.";
         }
-        if ($storm['movement'] !== '') {
-            $parts[] = 'Moving ' . $this->expandDirections($storm['movement']) . '.';
+        $movement = $this->normalizeMovement($storm['movement'], $storm['headline']);
+        if ($movement !== '') {
+            $clause = $this->expandDirections($movement);
+            if (preg_match('/^(Nearly stationary|Meandering)$/i', $clause)) {
+                $parts[] = $clause . '.';
+            } else {
+                $parts[] = 'Moving ' . $clause . '.';
+            }
         }
         return implode(' ', $parts);
+    }
+
+    private function normalizeMovement(string $movement, string $headline): string
+    {
+        $text = trim(preg_replace('/\s+/', ' ', $movement) ?? $movement);
+        if ($text === '' || preg_match('/^at\s*mph$/i', $text)) {
+            $text = '';
+        } elseif (!preg_match('/\d/', $text) && !preg_match('/[A-Za-z]/', $text) && !preg_match('/stationar/i', $text)) {
+            $text = '';
+        }
+
+        if ($text !== '') {
+            return $text;
+        }
+
+        $upper = strtoupper($headline);
+        if (str_contains($upper, 'MEANDERING')) {
+            return 'Meandering';
+        }
+        if (str_contains($upper, 'STATIONARY') || str_contains($upper, 'LITTLE MOVEMENT')) {
+            return 'Nearly stationary';
+        }
+
+        return '';
     }
 
     private function expandDirections(string $text): string
@@ -307,8 +626,12 @@ final class CycloneMonitor
 
     private function xmlValue(string $line): string
     {
-        $start = strpos($line, '>') + 1;
+        $start = strpos($line, '>');
         $end = strrpos($line, '<');
-        return trim(substr($line, $start, $end - $start));
+        if ($start === false || $end === false || $end <= $start) {
+            return '';
+        }
+
+        return trim(substr($line, $start + 1, $end - $start - 1));
     }
 }

@@ -175,11 +175,11 @@ Description: Monitor NHC tropical cyclone advisories?
 
 Template: cap-alert/cyclone_feed
 Type: select
-Choices: Atlantic/Gulf/Caribbean, Eastern Pacific, Central Pacific
-Default: Atlantic/Gulf/Caribbean
+Choices: All basins, Atlantic/Gulf/Caribbean, Eastern Pacific, Central Pacific
+Default: All basins
 Description: NHC cyclone basin:
- Choose the basin closest to your node. This selects which NHC GIS XML
- feed is polled.
+ Choose All basins to poll Atlantic, Eastern Pacific, and Central Pacific,
+ or pick a single basin closest to your node.
 
 Template: cap-alert/cyclone_radius
 Type: string

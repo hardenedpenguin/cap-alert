@@ -79,6 +79,60 @@ $sigA = AlertDedup::signature(['event' => 'Flood Advisory', 'county_codes' => ['
 $sigB = AlertDedup::signature(['event' => 'Flood Advisory', 'county_codes' => ['TXZ001']]);
 $assert($sigA === $sigB, 'AlertDedup stable signatures');
 
+$collapsed = AlertDedup::process([
+    [
+        'event' => 'Winter Weather Advisory',
+        'sent' => 300,
+        'effective' => 300,
+        'sender_name' => 'NWS',
+        'county_codes' => ['TXZ213'],
+        'area_desc' => 'Harris',
+    ],
+    [
+        'event' => 'Winter Weather Advisory',
+        'sent' => 100,
+        'effective' => 100,
+        'sender_name' => 'NWS',
+        'county_codes' => ['TXZ213', 'TXZ214'],
+        'area_desc' => 'Harris; Fort Bend',
+    ],
+], new Config(['filtering' => ['collapse_superseded' => true]]));
+$assert(count($collapsed) === 1, 'AlertDedup keeps newest superseded alert');
+$codes = $collapsed[0]['county_codes'] ?? [];
+$assert(in_array('TXZ213', $codes, true) && in_array('TXZ214', $codes, true), 'AlertDedup preserves counties from older product');
+
+$touch = NwsClient::featureTouchesZones([
+    'properties' => ['geocode' => ['UGC' => ['TXZ213']], 'affectedZones' => ['https://api.weather.gov/zones/forecast/TXZ213']],
+], ['TXZ213']);
+$assert($touch, 'NwsClient featureTouchesZones matches UGC');
+$assert(!NwsClient::featureTouchesZones(['properties' => ['geocode' => ['UGC' => ['TXZ999']]]], ['TXZ213']), 'NwsClient featureTouchesZones rejects other zones');
+$assert(
+    NwsClient::featureIsExpired(['properties' => ['expires' => gmdate('c', time() - 60)]]),
+    'NwsClient featureIsExpired detects past expires'
+);
+$assert(
+    !NwsClient::featureIsExpired(['properties' => ['expires' => gmdate('c', time() + 3600)]]),
+    'NwsClient featureIsExpired keeps active alerts'
+);
+
+$tmpdirExpire = sys_get_temp_dir() . '/cap-alert-expire-' . getmypid();
+@mkdir($tmpdirExpire);
+$pointExpire = "$tmpdirExpire/point.json";
+$zoneExpire = "$tmpdirExpire/zone.json";
+$mergedExpire = "$tmpdirExpire/merged.json";
+file_put_contents($pointExpire, json_encode(['type' => 'FeatureCollection', 'features' => []]));
+file_put_contents($zoneExpire, json_encode([
+    'type' => 'FeatureCollection',
+    'features' => [[
+        'id' => 'expired-1',
+        'properties' => ['event' => 'Old Warning', 'expires' => gmdate('c', time() - 120)],
+    ]],
+]));
+NwsClient::mergeAlertFiles($pointExpire, $zoneExpire, $mergedExpire);
+$mergedExpired = json_decode((string) file_get_contents($mergedExpire), true);
+$assert(($mergedExpired['features'] ?? null) === [], 'NwsClient merge drops expired features');
+@exec('rm -rf ' . escapeshellarg($tmpdirExpire));
+
 if ($failures > 0) {
     fwrite(STDERR, "ci-behavior: $failures failure(s)\n");
     exit(1);

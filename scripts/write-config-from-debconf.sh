@@ -26,10 +26,11 @@ php_string_array() {
 
 feed_path_for_basin() {
 	case "$1" in
+		"All basins") echo "all" ;;
 		"Atlantic/Gulf/Caribbean") echo "/gis-at.xml" ;;
 		"Eastern Pacific") echo "/gis-ep.xml" ;;
 		"Central Pacific") echo "/gis-cp.xml" ;;
-		*) echo "/gis-at.xml" ;;
+		*) echo "all" ;;
 	esac
 }
 
@@ -59,7 +60,7 @@ db_get cap-alert/courtesy_tone || RET=false; courtesy_tone="$RET"
 db_get cap-alert/wx_enable_on_severe || RET=false; wx_enable_on_severe="$RET"
 db_get cap-alert/with_county_names || RET=false; with_county_names="$RET"
 db_get cap-alert/cyclone_enabled || RET=false; cyclone_enabled="$RET"
-db_get cap-alert/cyclone_feed || RET="Atlantic/Gulf/Caribbean"; cyclone_feed="$RET"
+db_get cap-alert/cyclone_feed || RET="All basins"; cyclone_feed="$RET"
 db_get cap-alert/cyclone_radius || RET=1000; cyclone_radius="$RET"
 db_get cap-alert/cyclone_hurricanes_only || RET=false; cyclone_hurricanes_only="$RET"
 db_get cap-alert/cyclone_history_on_enable || RET=false; cyclone_history_on_enable="$RET"
@@ -173,6 +174,7 @@ return [
         'start' => '$(php_quote "$quiet_hours_start")',
         'end' => '$(php_quote "$quiet_hours_end")',
         'allow_severe' => $(php_bool "$allow_severe"),
+        'announce_held_on_end' => true,
     ],
     'replay_hours' => $(php_quote "$replay_hours"),
     'repeat_expanded_on_tail' => $(php_bool "$repeat_expanded_on_tail"),

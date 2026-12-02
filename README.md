@@ -64,6 +64,7 @@ The wizard configures: GPS, quiet hours, blocklists, tail blocklist, playback wi
 | `quiet_hours` | `true` / `false` | When `true`, suppress lower-priority audio during quiet hours |
 | `quiet_hours_window.start` / `.end` | `HH:MM` (default `01:00`–`07:00`) | Local quiet-hours window |
 | `quiet_hours_window.allow_severe` | `true` / `false` | Warnings still play during quiet hours when `true` |
+| `quiet_hours_window.announce_held_on_end` | `true` / `false` | After quiet hours, announce alerts that were held overnight if still active |
 | `replay_hours` | Number (default `4`) | Hours before tail-replaying an unchanged NWS alert; new/changed alerts always play immediately |
 | `hold_minutes` | Integer (legacy) | Used only when `replay_hours` is unset; prefer `replay_hours` |
 | `alert_cache_seconds` | Integer (default `300`) | Minimum age before re-fetching NWS data |
@@ -159,16 +160,17 @@ Cyclone monitoring uses the NHC **GIS XML** feeds listed under “Dynamic Feeds�
 
 | `cyclone.feed` | Basin | Typical coverage |
 |----------------|-------|------------------|
+| `all` | All three basins | Default — Atlantic + Eastern Pacific + Central Pacific |
 | `/gis-at.xml` | Atlantic / Gulf / Caribbean | LA, TX, MS, AL, FL, GA, SC, NC, VA, MD, NJ, NY, NE, PR |
 | `/gis-ep.xml` | Eastern Pacific | CA, AZ, Mexico Pacific coast |
 | `/gis-cp.xml` | Central Pacific | Hawaii and nearby waters |
 
-Fetched from `https://www.nhc.noaa.gov/<feed>`.
+Fetched from `https://www.nhc.noaa.gov/<feed>`. Use `all` or a comma-separated list to poll multiple basins.
 
 | `cyclone` key | Values | Purpose |
 |---------------|--------|---------|
 | `enabled` | `true` / `false` | Poll NHC when `true` |
-| `feed` | `/gis-at.xml`, `/gis-ep.xml`, `/gis-cp.xml` | Basin GIS feed |
+| `feed` | `all`, `/gis-at.xml`, `/gis-ep.xml`, `/gis-cp.xml`, or comma list | Basin GIS feed(s) |
 | `radius_miles` | Integer | Max distance from `lat`/`lon` to announce a storm |
 | `hurricanes_only` | `true` / `false` | Skip tropical storms and depressions |
 | `cache_minutes` | Integer (default `60`) | Re-fetch interval for cyclone data |

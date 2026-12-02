@@ -49,6 +49,7 @@ final class Config
                 'start' => '01:00',
                 'end' => '07:00',
                 'allow_severe' => true,
+                'announce_held_on_end' => true,
             ],
             'hold_minutes' => 25,
             'replay_hours' => null,
@@ -90,7 +91,8 @@ final class Config
             ],
             'cyclone' => [
                 'enabled' => false,
-                'feed' => '/gis-at.xml',
+                // all | /gis-at.xml | /gis-ep.xml | /gis-cp.xml | comma list
+                'feed' => 'all',
                 'radius_miles' => 1000,
                 'hurricanes_only' => false,
                 'cache_minutes' => 60,
@@ -192,6 +194,7 @@ final class Config
             'points_debug' => "$cache/points-debug.json",
             'events_file' => "$state/events.txt",
             'alert_signature_file' => "$state/alert-signatures.json",
+            'quiet_hours_held_file' => "$state/quiet-hours-held.json",
             'headlines_file' => "$state/headlines.txt",
             'descriptions_file' => "$state/descriptions.txt",
             'tail_audio' => '/tmp/warn-tail.ulaw',

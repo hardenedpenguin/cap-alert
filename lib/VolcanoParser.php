@@ -242,7 +242,11 @@ final class VolcanoParser
 
     private static function buildTts(string $name, string $colorCode, string $noticeType): string
     {
-        $parts = ['Volcano notice for ' . GeoMath::sanitizeForTts($name) . '.'];
+        $safeName = GeoMath::sanitizeForTts($name);
+        if ($safeName === '') {
+            $safeName = 'unknown location';
+        }
+        $parts = ['Volcano notice for ' . $safeName . '.'];
         $color = GeoMath::sanitizeForTts($colorCode);
         if ($color !== '') {
             $parts[] = 'Aviation color code ' . $color . '.';
