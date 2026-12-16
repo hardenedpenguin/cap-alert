@@ -31,7 +31,9 @@ return [
     'expand_descriptions' => true,
     'repeat_expanded_on_tail' => false,
     'with_county_names' => false,
-    'tts_voice' => '',
+    'tts_voice' => '', // .onnx filename, male|female|custom, or "" for Norman→Amy fallback
+    'tts_speed' => 1.0, // asl-tts -l when supported (<1 faster, >1 slower)
+    'tts_voices_dir' => '/var/lib/piper-tts',
     'filtering' => [
         'blocked_events' => [],
         'tail_message_blocked' => [],

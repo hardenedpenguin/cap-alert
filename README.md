@@ -59,7 +59,9 @@ The wizard configures: GPS, quiet hours, blocklists, tail blocklist, playback wi
 | `gps.max_age_seconds` | Integer (default `120`) | Reject stale gpsd fixes; `0` = any age |
 | `gps.device` | Path or `""` | Optional serial device; empty uses gpsd then auto-detect |
 | `tts_key` | VoiceRSS API key or `""` | Online TTS; empty uses local backends (see below) |
-| `tts_voice` | Piper model filename or `""` | `asl-tts` voice when using local TTS; empty = default Piper model |
+| `tts_voice` | Piper `.onnx`, `male`/`female`/`custom`, or `""` | `asl-tts` voice; empty = Norman with Amy soft-fallback |
+| `tts_speed` | `1.0` | asl-tts length scale (`-l`); ignored on older CLIs |
+| `tts_voices_dir` | `/var/lib/piper-tts` | Directory of Piper `.onnx` + `.onnx.json` models |
 | `local_playback` | `true` / `false` | `true` = `rpt localplay`; `false` = `rpt playback` (hub) |
 | `quiet_hours` | `true` / `false` | When `true`, suppress lower-priority audio during quiet hours |
 | `quiet_hours_window.start` / `.end` | `HH:MM` (default `01:00`–`07:00`) | Local quiet-hours window |
@@ -85,33 +87,30 @@ Run `sudo cap-alert doctor` with GPS enabled to verify gpsd, device access, and 
 
 CAP-Alert synthesizes spoken descriptions for weather text, cyclone advisories, earthquakes, wildfires, space weather, volcano notices, and auto-generated county names. Backends are tried in this order:
 
-1. **VoiceRSS** — when `tts_key` is set (online; uses the VoiceRSS *Amy* voice; `tts_voice` is not used)
-2. **`asl-tts`** (from **`asl3-tts`**) — local Piper synthesis when `tts_key` is empty (recommended on AllStar nodes)
-3. **`espeak-ng`** — also from **`asl3-tts`**; used only if the `asl-tts` command is missing (unusual when `asl3-tts` is installed)
+1. **VoiceRSS** — when `tts_key` is set (online; VoiceRSS *Amy*; `tts_voice` / `tts_speed` unused for this path)
+2. **`asl-tts`** (from **`asl3-tts`**) — local Piper; used when `tts_key` is empty, or after VoiceRSS failure
+3. **`espeak-ng`** — last resort if `asl-tts` is missing
 
-Install **`asl3-tts`** for local TTS. That package provides **`asl-tts`** (Piper) and **`espeak-ng`** together. Piper models live under **`/var/lib/piper-tts/`** as `*.onnx` files (each needs a matching `*.onnx.json`). List what is installed:
+Install **`asl3-tts`** for local TTS. Piper models live under **`/var/lib/piper-tts/`** as `*.onnx` + matching `*.onnx.json`:
 
 ```bash
 ls /var/lib/piper-tts/*.onnx
 ```
 
-When using `asl-tts`, set **`tts_voice`** to the **full model filename**, not a short name. For example, Ryan is `en_US-ryan-low.onnx`, not `ryan`. Leave `tts_voice` empty to use the `asl-tts` default (`en_US-amy-low.onnx`).
-
-Example (`config.php` or `sudo cap-alert-configure`):
+Set **`tts_voice`** to a full model filename (`en_US-ryan-low.onnx`), a preset (`male` → Norman, `female` → Kristin), or leave empty for Norman with Amy soft-fallback on older packages (if neither is installed, `-v` is omitted and `asl-tts` uses its own default voice). Optional **`tts_speed`** (default `1.0`) maps to `asl-tts -l` when the CLI supports it.
 
 ```php
 'tts_key' => '',
-'tts_voice' => 'en_US-ryan-low.onnx',
+'tts_voice' => 'male',
+'tts_speed' => 1.0,
 ```
-
-Test a voice before changing config (run as **`asterisk`**, replace `1998` with your node):
 
 ```bash
 sudo -u asterisk asl-tts -n 1998 -t "test ryan voice" -f /tmp/tts-test -v en_US-ryan-low.onnx
 ls -la /tmp/tts-test.ul
 ```
 
-`sudo cap-alert doctor` reports which TTS backend is available. With `debug => true`, run logs show whether each clip used VoiceRSS, `asl-tts`, or `espeak-ng`.
+`sudo cap-alert doctor` reports VoiceRSS / asl-tts / voice file availability. Run logs show which backend produced each clip.
 
 ### Alert replay interval
 

@@ -151,8 +151,16 @@ Description: VoiceRSS API key (optional):
 Template: cap-alert/tts_voice
 Type: string
 Default: 
-Description: asl3-tts / Piper voice name (optional):
- Passed to asl3-tts when synthesizing speech locally.
+Description: asl3-tts / Piper voice (optional):
+ Full model filename (e.g. en_US-norman-medium.onnx), or preset
+ male / female / custom. Leave blank for Norman with Amy soft-fallback.
+
+Template: cap-alert/tts_speed
+Type: string
+Default: 1.0
+Description: asl-tts speech speed (length scale):
+ 1.0 is normal. Values below 1.0 speak faster; above 1.0 slower.
+ Ignored on older asl-tts builds that lack the -l flag.
 
 Template: cap-alert/courtesy_tone
 Type: boolean

@@ -61,7 +61,10 @@ final class Config
             'with_county_names' => false,
             'max_county_names' => 3,
             'audio_delay_ms' => 0,
+            // Piper .onnx filename, male|female|custom, or "" (Norman→Amy soft-fallback)
             'tts_voice' => '',
+            'tts_speed' => 1.0,
+            'tts_voices_dir' => '/var/lib/piper-tts',
             'playback_window' => ['start' => 10, 'end' => 50],
             'user_agent' => 'cap-alert weather alert system',
             'http' => [

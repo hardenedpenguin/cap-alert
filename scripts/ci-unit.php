@@ -14,8 +14,10 @@ use CapAlert\EarthquakeParser;
 use CapAlert\GeoMath;
 use CapAlert\GpsReader;
 use CapAlert\HostHardware;
+use CapAlert\CapSpeech;
 use CapAlert\Logger;
 use CapAlert\SeenLog;
+use CapAlert\TtsVoices;
 use CapAlert\Shell;
 use CapAlert\SpaceWeatherParser;
 use CapAlert\VolcanoParser;
@@ -97,6 +99,134 @@ $assert(str_contains(WildfireParser::ttsText($wfIncidents[0]), 'Wildfire alert')
 $assert(GeoMath::haversineMiles(29.42, -95.26, 29.42, -95.26) === 0, 'GeoMath haversine same point');
 $assert(GeoMath::sanitizeForTts('  HELLO   WORLD  ') === 'Hello World', 'GeoMath sanitizeForTts normalizes case');
 $assert(GeoMath::sanitizeForTts('   ') === '', 'GeoMath sanitizeForTts keeps empty result');
+$assert(TtsVoices::normalize('') === TtsVoices::DEFAULT_VOICE, 'TtsVoices empty normalizes to Norman default');
+$assert(TtsVoices::expandForCli('male') === TtsVoices::DEFAULT_VOICE, 'TtsVoices male expands to Norman');
+$assert(TtsVoices::expandForCli('female') === 'en_US-kristin-medium.onnx', 'TtsVoices female expands to Kristin');
+$assert(TtsVoices::modelFilename('en_US-ryan-low') === 'en_US-ryan-low.onnx', 'TtsVoices appends .onnx suffix');
+$assert(Config::defaults()['tts_speed'] === 1.0, 'tts_speed default defined');
+$assert(Config::defaults()['tts_voices_dir'] === '/var/lib/piper-tts', 'tts_voices_dir default defined');
+$assert(str_contains(CapSpeech::prepare('Winds 40 mph from the NW'), 'miles per hour'), 'CapSpeech expands mph');
+$assert(str_contains(CapSpeech::prepare('Winds 40 mph from the NW'), 'northwest'), 'CapSpeech expands NW');
+$assert(str_contains(CapSpeech::prepare('Ceiling N/A'), 'not available'), 'CapSpeech expands N/A before compass N');
+$assert(!str_contains(CapSpeech::prepare('Ceiling N/A'), 'north/A'), 'CapSpeech does not mangle N/A to north/A');
+$assert(str_contains(CapSpeech::prepare('10 ft. above'), 'feet'), 'CapSpeech expands ft. before whitespace');
+$assert(str_contains(CapSpeech::prepare('2 in. of snow'), 'inches'), 'CapSpeech expands numeric in.');
+$assert(!str_contains(CapSpeech::prepare('Stay in the building you are in.'), 'inches'), 'CapSpeech does not expand preposition in.');
+$assert(str_contains(CapSpeech::prepare('Wind from N.'), 'north'), 'CapSpeech expands compass before sentence period');
+$assert(str_contains(CapSpeech::prepare('Flooding near Grand Rapids, MI.'), 'MI.'), 'CapSpeech leaves state abbreviation MI alone');
+$assert(str_contains(CapSpeech::prepare('Hail 5 mi away'), '5 mile'), 'CapSpeech expands numeric mi');
+$assert(str_contains(CapSpeech::prepare('Storm in 30 min.'), '30 minute'), 'CapSpeech expands numeric min');
+$assert(str_contains(CapSpeech::prepare('Gusts 10km east'), '10 kilometer'), 'CapSpeech expands compact km');
+$assert(str_contains(CapSpeech::prepare('The min temperature'), 'min temperature'), 'CapSpeech leaves bare min alone');
+$assert(CapSpeech::prepare('Hail 1 in. across') === 'Hail 1 inch across', 'CapSpeech uses singular for exactly 1 in.');
+$assert(CapSpeech::prepare('Hail 2 in. across') === 'Hail 2 inches across', 'CapSpeech uses plural for 2 in.');
+$assert(CapSpeech::prepare('Storm 1 mi away') === 'Storm 1 mile away', 'CapSpeech uses singular for 1 mi');
+$assert(CapSpeech::prepare('Storm 15 mi away') === 'Storm 15 miles away', 'CapSpeech uses plural for 15 mi');
+$assert(CapSpeech::prepare('Lasts 1 hr') === 'Lasts 1 hour', 'CapSpeech uses singular for 1 hr');
+$assert(CapSpeech::prepare('Lasts 2 hrs') === 'Lasts 2 hours', 'CapSpeech uses plural for 2 hrs');
+$assert(CapSpeech::prepare('Depth 1,001 ft. below') === 'Depth 1,001 feet below', 'CapSpeech uses plural for comma-grouped 1,001 ft.');
+$assert(CapSpeech::prepare('Depth 1.5 ft. below') === 'Depth 1.5 feet below', 'CapSpeech uses plural for 1.5 ft.');
+$assert(CapSpeech::prepare('Depth 1 ft. below') === 'Depth 1 foot below', 'CapSpeech uses singular for 1 ft.');
+$assert(str_contains(CapSpeech::prepare('Seas 10 NM offshore'), '10 nautical miles'), 'CapSpeech expands uppercase NM after number');
+$assert(!str_contains(CapSpeech::prepare("TODAY'S THUNDERSTORMS"), 'south'), 'CapSpeech leaves possessive S alone');
+$assert(str_contains(CapSpeech::prepare('Wind from S.'), 'south'), 'CapSpeech still expands standalone S.');
+$assert(CapSpeech::prepare('Rainfall of .5 in. expected.') === 'Rainfall of .5 inches expected.', 'CapSpeech expands leading-dot decimal quantities');
+$nws = CapSpeech::prepare('N.W.S. reports wind from N.');
+$assert(str_starts_with($nws, 'N.'), 'CapSpeech keeps first letter of dotted identifier N.W.S.');
+$assert(str_ends_with($nws, 'from north.'), 'CapSpeech still expands sentence-final N.');
+$assert(str_contains(CapSpeech::prepare('w/ rain'), 'with'), 'CapSpeech expands w/ before whitespace');
+$assert(str_contains(CapSpeech::prepare('Rainfall of 1.5 inches.'), '1.5'), 'CapSpeech preserves decimal points');
+$assert(!str_contains(CapSpeech::prepare('Rainfall of 1.5 inches.'), '1. 5'), 'CapSpeech does not split decimals');
+$assert(str_contains(CapSpeech::prepare('Winds 60mph'), 'miles per hour'), 'CapSpeech expands compact mph');
+$assert(str_contains(CapSpeech::prepare('Near 90F'), 'Fahrenheit'), 'CapSpeech expands numeric F');
+$usHwy = CapSpeech::prepare('U.S. Highway 50');
+$assert(str_contains($usHwy, 'Highway 50'), 'CapSpeech keeps U.S. Highway context');
+$assert(!str_contains($usHwy, 'south'), 'CapSpeech does not expand S inside U.S.');
+$dc = CapSpeech::prepare('Near D.C.');
+$assert(str_contains($dc, 'D.'), 'CapSpeech keeps D.C. letters');
+$assert(!str_contains($dc, 'Celsius'), 'CapSpeech does not expand C inside D.C.');
+$assert(TtsVoices::modelPath('/opt/voices/en_US-ryan-low.onnx') === '/opt/voices/en_US-ryan-low.onnx', 'TtsVoices keeps absolute model paths');
+$writeCfg = file_get_contents(__DIR__ . '/../scripts/write-config-from-debconf.sh') ?: '';
+$assert(!str_contains($writeCfg, "'tts_voices_dir'"), 'debconf writer does not overwrite tts_voices_dir');
+$assert(str_contains($writeCfg, '|.) '), 'php_float rejects bare dot in case pattern');
+$assert(str_contains($writeCfg, '*[0-9]*)'), 'php_float requires at least one digit');
+$mergeSrc = file_get_contents(__DIR__ . '/../scripts/merge-debconf-config.php') ?: '';
+$assert(!str_contains($mergeSrc, "'tts_voices_dir'"), 'debconf merge preserves manual tts_voices_dir');
+$ttsSource = file_get_contents(__DIR__ . '/../lib/TtsEngine.php') ?: '';
+$assert(str_contains($ttsSource, 'modelPath($cliVoice, $voicesDir)'), 'TtsEngine resolves model path for -v');
+$assert(str_contains($ttsSource, 'TtsVoices::cliVoiceArg('), 'TtsEngine resolves -v via shared model+sidecar-checked helper');
+$assert(str_contains($ttsSource, 'aslTtsSupportsLengthScale'), 'TtsEngine probes asl-tts -l support');
+$assert(str_contains($ttsSource, 'TtsVoices::pick'), 'TtsEngine resolves voices via TtsVoices');
+$assert(str_contains($ttsSource, 'if (!$useCliDefault) {'), 'TtsEngine omits -v when deferring to asl-tts default');
+$assert(str_contains($ttsSource, 'skipping asl-tts'), 'TtsEngine skips asl-tts when legacy cannot load selected asset');
+$assert(
+    TtsVoices::legacyRelativeVoiceArg('/var/lib/piper-tts/subdir/en_US-ryan-low.onnx') === 'subdir/en_US-ryan-low.onnx',
+    'legacyRelativeVoiceArg keeps subdirectory under default voices dir'
+);
+// Nonexistent fixture path: cannot alias into /var/lib/piper-tts on any host layout.
+$outsideModel = sys_get_temp_dir() . '/cap-alert-nonexistent-' . bin2hex(random_bytes(8)) . '/en_US-ryan-low.onnx';
+$assert(
+    TtsVoices::legacyRelativeVoiceArg($outsideModel) === 'en_US-ryan-low.onnx',
+    'legacyRelativeVoiceArg basenames paths outside default voices dir'
+);
+$assert(str_contains(file_get_contents(__DIR__ . '/../lib/TtsVoices.php') ?: '', 'realpath(self::DEFAULT_VOICES_DIR)'), 'legacy relative arg resolves directory aliases');
+$assert(str_contains(file_get_contents(__DIR__ . '/../lib/TtsVoices.php') ?: '', "realpath(\$abs . '.json')"), 'legacy availability compares sidecar realpaths');
+$voiceTmp = sys_get_temp_dir() . '/cap-alert-voices-' . bin2hex(random_bytes(8));
+if (!mkdir($voiceTmp, 0700)) {
+    fwrite(STDERR, "ci-unit: cannot create private voice fixture dir $voiceTmp\n");
+    exit(1);
+}
+foreach ([TtsVoices::LEGACY_DEFAULT_VOICE, TtsVoices::LEGACY_DEFAULT_VOICE . '.json'] as $f) {
+    file_put_contents($voiceTmp . '/' . $f, 'x');
+}
+[$picked, $pickWarn] = TtsVoices::pick('', $voiceTmp);
+$assert($picked === TtsVoices::LEGACY_DEFAULT_VOICE, 'empty tts_voice falls back to Amy when Norman absent');
+$assert($pickWarn !== null, 'Amy fallback emits a warning');
+[$pickedPreset] = TtsVoices::pick('male', $voiceTmp);
+$assert($pickedPreset === TtsVoices::LEGACY_DEFAULT_VOICE, 'male preset falls back to Amy when Norman absent');
+$assert(
+    TtsVoices::cliVoiceArg(TtsVoices::LEGACY_DEFAULT_VOICE, $voiceTmp, true) === $voiceTmp . '/' . TtsVoices::LEGACY_DEFAULT_VOICE,
+    'cliVoiceArg passes absolute path for custom dir on path-capable asl-tts'
+);
+$assert(
+    TtsVoices::cliVoiceArg(TtsVoices::LEGACY_DEFAULT_VOICE, $voiceTmp, false) === null,
+    'cliVoiceArg refuses legacy asl-tts when model is not mirrored in default dir'
+);
+$assert(
+    TtsVoices::cliVoiceArg(TtsVoices::DEFAULT_VOICE, $voiceTmp, true) === null,
+    'cliVoiceArg returns null when selected model/sidecar is missing'
+);
+$assert(!TtsVoices::shouldUseCliDefault('', $voiceTmp), 'Amy installed: empty tts_voice does not defer to CLI default');
+if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
+    foreach ([TtsVoices::DEFAULT_VOICE, TtsVoices::DEFAULT_VOICE . '.json'] as $f) {
+        file_put_contents($voiceTmp . '/' . $f, 'x');
+    }
+    chmod($voiceTmp . '/' . TtsVoices::DEFAULT_VOICE, 0000);
+    [$readablePick] = TtsVoices::pick('', $voiceTmp);
+    $assert($readablePick === TtsVoices::LEGACY_DEFAULT_VOICE, 'unreadable Norman falls back to readable Amy');
+    chmod($voiceTmp . '/' . TtsVoices::DEFAULT_VOICE, 0644);
+    [$readablePick] = TtsVoices::pick('', $voiceTmp);
+    $assert($readablePick === TtsVoices::DEFAULT_VOICE, 'readable Norman remains first choice');
+    unlink($voiceTmp . '/' . TtsVoices::DEFAULT_VOICE);
+    unlink($voiceTmp . '/' . TtsVoices::DEFAULT_VOICE . '.json');
+}
+array_map('unlink', glob($voiceTmp . '/*') ?: []);
+$assert(TtsVoices::shouldUseCliDefault('', $voiceTmp), 'no Norman/Amy: empty tts_voice defers to asl-tts default');
+$assert(!TtsVoices::shouldUseCliDefault('male', $voiceTmp), 'explicit preset never defers to CLI default');
+@rmdir($voiceTmp);
+$assert(str_contains(CapSpeech::prepare('Power lines carry 1000 amps.'), '1000 amps'), 'CapSpeech does not turn 1000 amps into a time');
+$assert(str_contains(CapSpeech::prepare('Until 1230 PM'), '12:30 PM'), 'CapSpeech still formats 1230 PM');
+$doctorSourceTts = file_get_contents(__DIR__ . '/../lib/Doctor.php') ?: '';
+$assert(str_contains($doctorSourceTts, 'asl-tts available (voice'), 'Doctor reports asl-tts voice');
+$assert(str_contains($doctorSourceTts, 'fail($msg)'), 'Doctor fails when voice missing and no TTS fallback');
+$assert(str_contains($doctorSourceTts, 'isAvailableForLegacyAslTts'), 'Doctor validates legacy asl-tts lookup dir');
+$assert(str_contains(CapSpeech::prepare('Expires at 5 PM EST.'), 'eastern standard time'), 'CapSpeech expands EST before est.');
+$assert(!str_contains(CapSpeech::prepare('Expires at 5 PM EST.'), 'estimated'), 'CapSpeech does not treat EST as estimated');
+$assert(str_contains(CapSpeech::prepare('Winds est. 40 mph'), 'estimated'), 'CapSpeech expands lowercase est.');
+$assert(str_contains(CapSpeech::prepare('May 1st'), '1st'), 'CapSpeech preserves ordinal suffix');
+$assert(str_contains(CapSpeech::prepare('temperatures in the 90s'), '90s'), 'CapSpeech preserves decade suffix');
+$assert(str_contains(CapSpeech::prepare('Winds 60mph'), 'miles per hour'), 'CapSpeech still expands compact mph after ordinal fix');
+$assert(str_contains($writeCfg, '0+$v'), 'php_float normalizes via PHP float cast');
 $eqEmpty = EarthquakeParser::ttsText([
     'magnitude' => 4.2,
     'distance_miles' => 12,

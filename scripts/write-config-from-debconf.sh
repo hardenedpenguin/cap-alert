@@ -19,6 +19,21 @@ php_quote() {
 	printf '%s' "$1" | sed "s/'/\\\\'/g"
 }
 
+php_float() {
+	val="$1"
+	default="${2:-1.0}"
+	# Require at least one digit; reject bare "." and multi-dot junk.
+	# Normalize via PHP float so leading zeros never become octal literals (08).
+	case "$val" in
+		''|*[!0-9.]*|*.*.*|.) printf '%s' "$default" ;;
+		*[0-9]*)
+			out=$(printf '%s' "$val" | php -r '$v=trim(stream_get_contents(STDIN)); echo is_numeric($v)?(0+$v):$argv[1];' "$default" 2>/dev/null) || out="$default"
+			printf '%s' "${out:-$default}"
+			;;
+		*) printf '%s' "$default" ;;
+	esac
+}
+
 php_string_array() {
 	# shellcheck disable=SC2059
 	printf '%s' "$1" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' | sed "s/'/\\\\'/g" | sed "s/^/'/;s/$/'/" | paste -sd, - | sed 's/^/[/;s/$/]/;s/^$/[]/'
@@ -58,6 +73,7 @@ db_get cap-alert/alert_sound_intro || RET=""; alert_sound_intro="$RET"
 db_get cap-alert/alert_sound_outro || RET=""; alert_sound_outro="$RET"
 db_get cap-alert/tts_key || RET=""; tts_key="$RET"
 db_get cap-alert/tts_voice || RET=""; tts_voice="$RET"
+db_get cap-alert/tts_speed || RET="1.0"; tts_speed="$RET"
 db_get cap-alert/courtesy_tone || RET=false; courtesy_tone="$RET"
 db_get cap-alert/wx_enable_on_severe || RET=false; wx_enable_on_severe="$RET"
 db_get cap-alert/with_county_names || RET=false; with_county_names="$RET"
@@ -170,6 +186,7 @@ return [
     ],
     'tts_key' => '$(php_quote "$tts_key")',
     'tts_voice' => '$(php_quote "$tts_voice")',
+    'tts_speed' => $(php_float "$tts_speed" 1.0),
     'local_playback' => $(php_bool "$local_playback"),
     'quiet_hours' => $(php_bool "$quiet_hours"),
     'quiet_hours_window' => [

@@ -40,7 +40,7 @@ if (is_file($target)) {
 $wizardKeys = [
     'node', 'lat', 'lon', 'gps', 'tts_key', 'local_playback', 'quiet_hours', 'quiet_hours_window',
     'hold_minutes', 'replay_hours', 'cyclone', 'earthquake', 'wildfire', 'space_weather', 'volcano',
-    'pushover', 'pi', 'filtering', 'tts_voice', 'asterisk', 'with_county_names', 'playback_window',
+    'pushover', 'pi', 'filtering', 'tts_voice', 'tts_speed', 'asterisk', 'with_county_names', 'playback_window',
     'repeat_expanded_on_tail', 'sounds',
 ];
 

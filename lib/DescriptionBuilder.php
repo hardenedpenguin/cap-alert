@@ -59,6 +59,8 @@ final class DescriptionBuilder
         $text = trim($text);
 
         $sentences = preg_split('/(?<=[.?!])\s+/', $text) ?: [];
-        return trim(implode(' ', array_slice($sentences, 0, 2)));
+        $trimmed = trim(implode(' ', array_slice($sentences, 0, 2)));
+
+        return CapSpeech::prepare($trimmed, 120);
     }
 }

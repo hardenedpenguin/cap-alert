@@ -98,15 +98,62 @@ final class Doctor
 
     private function checkTts(): void
     {
-        if ((string) $this->config->get('tts_key') !== '') {
+        $hasKey = (string) $this->config->get('tts_key') !== '';
+        if ($hasKey) {
             $this->ok('VoiceRSS key configured');
-        } elseif (Shell::commandExists('asl-tts')) {
-            $this->ok('asl-tts available');
-        } elseif (Shell::commandExists('espeak-ng')) {
-            $this->ok('espeak-ng available');
-        } else {
-            $this->fail('No TTS backend available');
         }
+
+        if (Shell::commandExists('asl-tts')) {
+            $voicesDir = TtsVoices::voicesDir(
+                is_string($this->config->get('tts_voices_dir')) ? (string) $this->config->get('tts_voices_dir') : null
+            );
+            $configuredVoice = (string) $this->config->get('tts_voice', '');
+            if (TtsVoices::shouldUseCliDefault($configuredVoice, $voicesDir)) {
+                $this->ok('asl-tts available (using its default voice; tts_voice empty)');
+                return;
+            }
+            [$cliVoice, $warning] = TtsVoices::pick($configuredVoice, $voicesDir);
+            if ($warning !== null) {
+                $this->warn($warning);
+            }
+            if ($cliVoice === 'custom' || TtsVoices::isAvailable($cliVoice, $voicesDir)) {
+                // Legacy asl-tts ignores tts_voices_dir and only reads DEFAULT_VOICES_DIR.
+                if ($cliVoice !== 'custom'
+                    && !TtsEngine::aslTtsSupportsLengthScale()
+                    && !TtsVoices::isAvailableForLegacyAslTts($cliVoice, $voicesDir)
+                ) {
+                    $msg = 'asl-tts voice found under ' . $voicesDir
+                        . ' but legacy asl-tts only loads from ' . TtsVoices::DEFAULT_VOICES_DIR;
+                    if (!$hasKey && !Shell::commandExists('espeak-ng')) {
+                        $this->fail($msg);
+                    } else {
+                        $this->warn($msg);
+                    }
+                    return;
+                }
+                $this->ok("asl-tts available (voice $cliVoice)");
+            } else {
+                $path = TtsVoices::modelPath($cliVoice, $voicesDir) ?? $cliVoice;
+                $msg = "asl-tts present but voice missing: $path (+ .json)";
+                if (!$hasKey && !Shell::commandExists('espeak-ng')) {
+                    $this->fail($msg);
+                } else {
+                    $this->warn($msg);
+                }
+            }
+            return;
+        }
+
+        if ($hasKey) {
+            return;
+        }
+
+        if (Shell::commandExists('espeak-ng')) {
+            $this->ok('espeak-ng available');
+            return;
+        }
+
+        $this->fail('No TTS backend available');
     }
 
     private function checkNws(): void
