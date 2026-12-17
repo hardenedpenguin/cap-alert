@@ -23,13 +23,10 @@ php_float() {
 	val="$1"
 	default="${2:-1.0}"
 	# Require at least one digit; reject bare "." and multi-dot junk.
-	# Normalize via PHP float so leading zeros never become octal literals (08).
+	# Strip leading zeros so values like 08 never become octal PHP literals.
 	case "$val" in
 		''|*[!0-9.]*|*.*.*|.) printf '%s' "$default" ;;
-		*[0-9]*)
-			out=$(printf '%s' "$val" | php -r '$v=trim(stream_get_contents(STDIN)); echo is_numeric($v)?(0+$v):$argv[1];' "$default" 2>/dev/null) || out="$default"
-			printf '%s' "${out:-$default}"
-			;;
+		*[0-9]*) printf '%s' "$val" | sed 's/^0*\([0-9]\)/\1/' ;;
 		*) printf '%s' "$default" ;;
 	esac
 }

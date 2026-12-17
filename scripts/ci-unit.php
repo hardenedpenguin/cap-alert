@@ -226,7 +226,12 @@ $assert(str_contains(CapSpeech::prepare('Winds est. 40 mph'), 'estimated'), 'Cap
 $assert(str_contains(CapSpeech::prepare('May 1st'), '1st'), 'CapSpeech preserves ordinal suffix');
 $assert(str_contains(CapSpeech::prepare('temperatures in the 90s'), '90s'), 'CapSpeech preserves decade suffix');
 $assert(str_contains(CapSpeech::prepare('Winds 60mph'), 'miles per hour'), 'CapSpeech still expands compact mph after ordinal fix');
-$assert(str_contains($writeCfg, '0+$v'), 'php_float normalizes via PHP float cast');
+$phpFloatFn = preg_match('/^php_float\(\) \{.*?^\}/ms', $writeCfg, $fnMatch) === 1 ? $fnMatch[0] : '';
+$assert($phpFloatFn !== '', 'php_float function present in debconf writer');
+foreach (['08' => '8', '010' => '10', '0.8' => '0.8', '00.5' => '0.5', '.5' => '.5', '1.0' => '1.0', '.' => '1.0', '' => '1.0', '-1' => '1.0', 'fast' => '1.0', '1.2.3' => '1.0'] as $in => $want) {
+    $got = (string) shell_exec('sh -c ' . escapeshellarg($phpFloatFn . "\nphp_float \"\$1\" 1.0") . ' sh ' . escapeshellarg((string) $in));
+    $assert($got === $want, "php_float('$in') emits $want");
+}
 $eqEmpty = EarthquakeParser::ttsText([
     'magnitude' => 4.2,
     'distance_miles' => 12,

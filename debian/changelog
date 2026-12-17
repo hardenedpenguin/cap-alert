@@ -1,13 +1,13 @@
 cap-alert (1.0.5-1) unstable; urgency=medium
 
-  * Harden asl-tts voice handling: male/female presets, Norman→Amy soft-fallback,
-    .onnx+.json validation, tts_speed (-l) with CLI feature detection, clearer
-    synthesize failures; doctor reports configured voice availability. An empty
-    tts_voice with neither Norman nor Amy installed omits -v so asl-tts keeps
-    using its own default voice.
-  * Expand CAP description abbreviations for TTS (mph, compass, time zones, etc.).
+  * Harden asl-tts voice handling: male/female presets, Norman to Amy
+    soft-fallback, .onnx+.json validation, tts_speed (-l) with CLI feature
+    detection, clearer synthesize failures; doctor reports configured voice
+    availability. An empty tts_voice with neither Norman nor Amy installed
+    omits -v so asl-tts keeps using its own default voice.
+  * Expand CAP description abbreviations for TTS (mph, compass, time zones).
 
- -- Jory A. Pratt <geekypenguin@gmail.com>  Tue, 16 Dec 2026 07:00:00 -0600
+ -- Jory A. Pratt <geekypenguin@gmail.com>  Wed, 16 Dec 2026 07:00:00 -0600
 
 cap-alert (1.0.4-1) unstable; urgency=medium
 
